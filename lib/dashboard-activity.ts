@@ -47,7 +47,7 @@ function beadSummaryInput(projectName: string, item: ActivityItem, bead: Bead | 
 // Keep the dashboard feed's per-project 15-second cache independent from the
 // authoritative source resolver, which deliberately performs fresh reads.
 type BeadActivity = { items: DashboardEvent[]; errors: string[] };
-const beadCaches = new Map<string, { scope: string; until: number; promise: Promise<BeadActivity> }>();
+const beadCaches = new Map<string, { scope: string; until: number; promise: Promise<BeadActivity>; lastGood?: DashboardEvent[] }>();
 async function beadActivity(config: DashboardRegistration) {
   const projects = config.projects;
   const registered = new Set(projects.map(project => project.id));
@@ -56,9 +56,9 @@ async function beadActivity(config: DashboardRegistration) {
     const scope = digest({ project: [project.id, project.path, project.name], allowlist: config.humanAllowlist });
     const cached = beadCaches.get(project.id);
     if (cached?.scope === scope && cached.until > Date.now()) return cached.promise;
+    const lastGood = cached?.scope === scope ? cached.lastGood : undefined;
     const promise = (async (): Promise<BeadActivity> => {
       const items: DashboardEvent[] = [];
-      const errors: string[] = [];
       try {
         const beads = await readDashboardBeads(project.path);
         const interactions = readInteractionsStrict(project.path);
@@ -68,13 +68,18 @@ async function beadActivity(config: DashboardRegistration) {
           const input = beadSummaryInput(project.name, item, byId.get(item.issueId), rawById);
           items.push(remember({ id: `${project.id}/${item.id}`, source: "bead", projectId: project.id, projectName: project.name, issueId: item.issueId, actor: item.actor, title: item.title, at: item.at }, input, [project.id]));
         }
-      } catch { errors.push(`Не удалось загрузить события проекта ${project.name}.`); }
-      return { items, errors };
+        return { items, errors: [] };
+      } catch {
+        return { items: lastGood ?? [], errors: [`Не удалось загрузить события проекта ${project.name}.${lastGood ? " Показан последний полученный снимок." : ""}`] };
+      }
     })();
-    const entry = { scope, until: Infinity, promise };
+    const entry = { scope, until: Infinity, promise, lastGood };
     beadCaches.set(project.id, entry);
     // Start the TTL at completion, so a read longer than the TTL is still shared.
-    void promise.then(() => { entry.until = Date.now() + 15_000; });
+    void promise.then(result => {
+      entry.until = Date.now() + 15_000;
+      if (!result.errors.length) entry.lastGood = result.items;
+    });
     return promise;
   };
   const items: DashboardEvent[] = [];
@@ -320,14 +325,22 @@ export async function summarySource(ref: DashboardEventRef): Promise<unknown> {
   throw new DashboardSourceError(result?.code ?? "source_retry");
 }
 
-export async function dashboardActivity(cursor?: string | null): Promise<DashboardActivityResponse> {
+export async function dashboardActivity(cursor: string | null, source: "beads" | "messages" | null): Promise<DashboardActivityResponse> {
   const config = readDashboardRegistration(false);
-  const beads = cursor ? { items: [], errors: [] } : await beadActivity(config);
-  const errors = [...beads.errors];
-  const items = [...beads.items];
+  const scope = digest(config);
+  const includeBeads = !cursor && source !== "messages";
+  const { items, errors }: BeadActivity = includeBeads ? await beadActivity(config) : { items: [], errors: [] };
+  if (includeBeads) {
+    // Exports may run for seconds. Never publish an old registration's snapshot.
+    const currentScope = digest(readDashboardRegistration(false));
+    if (currentScope !== scope) return { items: [], errors: ["Список проектов изменился. Лента обновляется."], nextCursor: null, scope: currentScope };
+  }
+  if (source === "beads") return { items: items.filter(item => isDashboardEventId(item.id)).sort(compareDashboardEvents), errors, scope, nextCursor: null };
   let nextCursor: string | null = null;
   try {
     const { registry, config: mailConfig } = currentRegistration(true);
+    const mailScope = digest(mailConfig);
+    if (mailScope !== scope) return { items: [], errors: ["Список проектов изменился. Лента обновляется."], nextCursor: null, scope: mailScope };
     const names = new Map(mailConfig.projects.map(project => [project.id, project.name]));
     const root = canonicalStateRoot();
     const presence = readPresence(root);
@@ -343,5 +356,5 @@ export async function dashboardActivity(cursor?: string | null): Promise<Dashboa
     errors.push("История сообщений агентов недоступна.");
   }
   items.sort(compareDashboardEvents);
-  return { items: items.filter(item => isDashboardEventId(item.id)), nextCursor, errors };
+  return { items: items.filter(item => isDashboardEventId(item.id)), nextCursor, errors, scope };
 }

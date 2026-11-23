@@ -76,6 +76,8 @@ export function compareDashboardEvents(a: { at: string; id: string }, b: { at: s
 }
 
 export interface DashboardActivityResponse {
+  /** Opaque registration and attribution scope shared by both activity sources. */
+  scope: string;
   items: DashboardEvent[];
   nextCursor: string | null;
   errors: string[];

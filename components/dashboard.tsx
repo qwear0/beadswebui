@@ -13,6 +13,7 @@ import { compareDashboardEvents, dashboardSummaryIdentity, isDashboardEventId, t
 export function Dashboard() {
   const agents = useAgents();
   const settings = useDashboardSettings();
+  const activity = useDashboardActivity();
   const [settingsOpen, setSettingsOpen] = React.useState(false);
   const [selected, setSelected] = React.useState<DashboardEvent | null>(null);
   const [now, setNow] = React.useState(0);
@@ -44,9 +45,11 @@ export function Dashboard() {
       {snapshot && <AgentTopology agents={active} visible={active} now={observedNow} unavailable={unavailable || delayed} interactive={false} />}
     </section>
     <aside aria-label="Активность всех проектов" className="flex min-h-0 h-1/2 flex-col border-t border-border bg-[var(--surface)] lg:h-full lg:w-[420px] lg:shrink-0 lg:border-l lg:border-t-0 xl:w-[460px]">
-      <div className="h-14 shrink-0" aria-hidden="true" />
+      <div className="flex h-14 shrink-0 items-center px-4 pr-16 text-xs text-muted-foreground" role="status">
+        {activity.beads.isFetching && (activity.beads.data ? "Обновляются события Beads…" : "Загружаются события Beads…")}
+      </div>
       {settings.error && <p role="alert" className="p-4 text-sm text-destructive">{settings.error.message}</p>}
-      {settings.data && <DashboardFeed key={JSON.stringify(settings.data)} now={now || settings.dataUpdatedAt} onSelect={setSelected} />}
+      {settings.data && <DashboardFeed key={JSON.stringify([settings.data, activity.scope])} activity={activity} now={now || settings.dataUpdatedAt} onSelect={setSelected} />}
     </aside>
     {settingsOpen && settings.data && <DashboardSettingsDialog settings={settings.data} onClose={() => setSettingsOpen(false)} />}
     {selected && <DashboardEventDetail event={selected} agents={agents.data?.agents ?? []} onClose={() => setSelected(null)} />}
@@ -80,18 +83,26 @@ function dashboardSummaryErrorText(item: DashboardSummaryItem | undefined): stri
   }
 }
 
-function DashboardFeed({ now, onSelect }: { now: number; onSelect: (event: DashboardEvent) => void }) {
-  const query = useDashboardActivity();
+function DashboardFeed({ activity, now, onSelect }: { activity: ReturnType<typeof useDashboardActivity>; now: number; onSelect: (event: DashboardEvent) => void }) {
+  const { mail, beads, scope, mailPages, beadPage } = activity;
   const root = React.useRef<HTMLDivElement>(null);
   const sentinel = React.useRef<HTMLDivElement>(null);
   const [limit, setLimit] = React.useState(40);
   const [nearViewport, setNearViewport] = React.useState<{ ref: DashboardEventRef; priority: "visible" | "prefetch" }[]>([]);
-  const byId = new Map<string, DashboardEvent>();
-  for (const page of query.data?.pages ?? []) for (const item of page.items) if (!byId.has(item.id)) byId.set(item.id, item);
-  const items = [...byId.values()].filter(item => isDashboardEventId(item.id)).sort(compareDashboardEvents);
-  const displayed = items.slice(0, limit);
-  const signature = displayed.map(item => `${item.key}:${item.id}`).join("/");
-  const { descriptions, checkStatus, retry, retryAdmission, recheck } = useDashboardSummaries(nearViewport, query.dataUpdatedAt);
+  const items = React.useMemo(() => {
+    const byId = new Map<string, DashboardEvent>();
+    for (const page of [...(mailPages ?? []), beadPage]) {
+      if (!page || page.scope !== scope) continue;
+      for (const item of page.items) if (!byId.has(item.id) && isDashboardEventId(item.id)) byId.set(item.id, item);
+    }
+    return [...byId.values()].sort(compareDashboardEvents);
+  }, [mailPages, beadPage, scope]);
+  const displayed = React.useMemo(() => items.slice(0, limit), [items, limit]);
+  const signature = JSON.stringify(displayed.map(dashboardSummaryIdentity));
+  const mailCards = React.useMemo(() => displayed.filter(item => item.source === "message"), [displayed]);
+  const beadCards = React.useMemo(() => displayed.filter(item => item.source === "bead"), [displayed]);
+  const mailSummaries = useDashboardSummaries(nearViewport, mailCards, mail.dataUpdatedAt);
+  const beadSummaries = useDashboardSummaries(nearViewport, beadCards, beads.dataUpdatedAt);
 
   React.useEffect(() => {
     const nearby = new Map<string, { ref: DashboardEventRef; priority: "visible" | "prefetch" }>();
@@ -137,7 +148,8 @@ function DashboardFeed({ now, onSelect }: { now: number; onSelect: (event: Dashb
   // older issue activity as though there were no intervening messages.
   const oldestMail = items.filter(item => item.source === "message").at(-1)?.at;
   const cutoff = displayed.at(-1)?.at;
-  const { isFetching, error, hasNextPage, fetchNextPage } = query;
+  const { isFetching, error, fetchNextPage } = mail;
+  const hasNextPage = mail.hasNextPage && mailPages?.at(-1)?.scope === scope;
   const needsMail = !!hasNextPage && (!oldestMail || !cutoff || Date.parse(oldestMail) >= Date.parse(cutoff));
   React.useEffect(() => {
     if (needsMail && !isFetching && !error) void fetchNextPage();
@@ -155,12 +167,16 @@ function DashboardFeed({ now, onSelect }: { now: number; onSelect: (event: Dashb
     return () => observer.disconnect();
   }, [limit, items.length, isFetching, error, hasNextPage, fetchNextPage]);
 
-  const errors = [...new Set(query.data?.pages.flatMap(page => page.errors))];
+  const errors = [...new Set([
+    ...(mail.data?.pages.flatMap(page => page.errors) ?? []), ...(beads.data?.errors ?? []),
+    ...(mail.error ? [`Не удалось обновить сообщения. ${mail.error.message}`] : []),
+    ...(beads.error ? [`Не удалось обновить события Beads.${beadPage && beadPage.scope === scope ? " Показан последний полученный снимок." : ""} ${beads.error.message}`] : []),
+  ])];
   return <div ref={root} className="bd-scroll min-h-0 flex-1 overflow-y-auto px-3 pb-3">
-    {query.error && <p role="alert" className="p-3 text-sm text-destructive">{query.error.message}</p>}
     {errors.map(error => <p role="alert" key={error} className="p-3 text-sm text-destructive">{error}</p>)}
     <ol className="space-y-2">{displayed.map(item => {
       const ref = { key: item.key, id: item.id };
+      const { descriptions, checkStatus, retry, retryAdmission, recheck } = item.source === "message" ? mailSummaries : beadSummaries;
       const description = descriptions[dashboardSummaryIdentity(ref)];
       const status = description?.item;
       const summary = status?.state === "done" ? status.text : undefined;
@@ -185,6 +201,6 @@ function DashboardFeed({ now, onSelect }: { now: number; onSelect: (event: Dashb
       {canRecheck && <button type="button" disabled={description?.rechecking} onClick={() => recheck(ref, status!)} className="mt-1 rounded px-2 py-1 text-xs text-muted-foreground underline hover:text-foreground disabled:opacity-50">Перепроверить доступность</button>}
     </li>;
     })}</ol>
-    <div ref={sentinel} className="flex h-8 justify-center p-2">{query.isFetching && <Loader2 size={16} className="animate-spin text-muted-foreground" aria-label="Загрузка событий" />}</div>
+    <div ref={sentinel} className="flex h-8 justify-center p-2">{mail.isFetching && <Loader2 size={16} className="animate-spin text-muted-foreground" aria-label="Загрузка событий" />}</div>
   </div>;
 }
