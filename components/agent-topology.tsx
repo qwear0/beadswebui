@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useAgentConversations } from "@/hooks/use-agents";
 import { useAgentFilters } from "@/hooks/use-agent-filters";
 import { useProjects } from "@/hooks/use-projects";
@@ -80,8 +81,9 @@ function TopologyGroup({ group, events, ready, continuity, now, unavailable, vis
 }) {
   const Card = interactive ? CompactAgent : AgentPresenceCard;
   const members = group.owner ? [group.owner, ...group.workers] : group.workers;
-  const projectLabels = [...new Set(members.map(agent => projectNames.get(agent.projectId ?? "") ?? agent.projectId ?? "Unlinked project"))];
-  const label = projectLabels.join(" · ");
+  const projectIds = [...new Set(members.map(agent => agent.projectId))];
+  const projectLabel = (id: string | null) => id === null ? "Unlinked project" : projectNames.get(id) ?? id;
+  const label = [...new Set(projectIds.map(projectLabel))].join(" · ");
   const canvas = React.useRef<HTMLDivElement>(null);
   const [traces, setTraces] = React.useState<Trace[]>([]);
   const previous = React.useRef<{ since: number; latest: Map<string, string> } | null>(null);
@@ -170,7 +172,12 @@ function TopologyGroup({ group, events, ready, continuity, now, unavailable, vis
   }, [events, ready, continuity, uncertain, ownerKey, traces, group.workers]);
 
   return <article className={styles.group} aria-label={`Agent group: ${label}`}>
-    <header className={styles.groupHeading}><strong>{label}</strong><span>{members.length} {members.length === 1 ? "agent" : "agents"}{uncertain && group.owner ? " · last observed / uncertain" : ""}</span></header>
+    <header className={styles.groupHeading}>
+      <strong>{interactive ? label : projectIds.map((id, index) => <React.Fragment key={id ?? ""}>
+        {index > 0 && " · "}{id === null ? projectLabel(id) : <ProjectBoardLink projectId={id}>{projectLabel(id)}</ProjectBoardLink>}
+      </React.Fragment>)}</strong>
+      <span>{members.length} {members.length === 1 ? "agent" : "agents"}{uncertain && group.owner ? " · last observed / uncertain" : ""}</span>
+    </header>
     <div className={styles.scroll}>
       <div className={styles.canvas} ref={canvas}>
         <svg className={styles.connections} aria-hidden="true">
@@ -203,7 +210,11 @@ function CompactAgent({ agent, now, unavailable, context, owner, event }: {
     onSelect={() => setFilters({ agentId: selected ? null : agent.agentId, instanceId: selected ? null : agent.instanceId })} />;
 }
 
-/** Shared card presentation; the global dashboard deliberately has no action. */
+function ProjectBoardLink({ projectId, children }: { projectId: string; children: string }) {
+  return <Link href={`/p/${encodeURIComponent(projectId)}?view=board`} prefetch={false} title={children} className="text-[var(--brand)] underline">{children}</Link>;
+}
+
+/** Shared card presentation; only the project workspace selects agents. */
 export function AgentPresenceCard({ agent, now, unavailable, context, owner, event, selected = false, onSelect }: {
   agent: AgentSnapshot; now: number; unavailable: boolean; context?: boolean; owner?: boolean; event?: AgentConversation;
   selected?: boolean; onSelect?: () => void;
@@ -223,7 +234,10 @@ export function AgentPresenceCard({ agent, now, unavailable, context, owner, eve
     <span className={styles.summary} aria-hidden={!summary || undefined}>{summary}</span>
     <span className={styles.work}><b>{agent.workState}</b>{mailWakePaused && <span className="line-through" title="Mail-triggered automatic starts are paused. Agent execution is not blocked. Resume in Pi with a new user run or /agent-workspace resume.">auto-wake</span>}</span>
     <span className={styles.currentTool} aria-hidden={!tool} title={tool?.name}>{tool && <><span className={styles.currentToolName}>{tool.name}</span><span className={styles.currentToolMeta}>{` · ${elapsedTime(tool.startedAt, live ? now : Date.parse(agent.observedAt))}${agent.currentTools.length > 1 ? ` +${agent.currentTools.length - 1}` : ""}`}</span></>}</span>
-    <span className={styles.cardBottom}><span title={agent.projectId ?? undefined}>{agent.projectId ?? "Unlinked project"}</span>{agent.bead && <code>{agent.bead.beadId}</code>}</span>
+    <span className={styles.cardBottom}>
+      {!onSelect && agent.projectId ? <ProjectBoardLink projectId={agent.projectId}>{agent.projectId}</ProjectBoardLink> : <span title={agent.projectId ?? undefined}>{agent.projectId ?? "Unlinked project"}</span>}
+      {agent.bead && <code>{agent.bead.beadId}</code>}
+    </span>
     {agent.role === "worker" && <span className={styles.event} aria-hidden={!event} title={event ? `${event.kind} · ${event.updatedAt} · observed native projection, not delivery confirmation` : undefined}>{event ? `${event.kind} · ${elapsedTime(event.updatedAt, now)} ago · observed` : ""}</span>}
   </Card>;
 }
