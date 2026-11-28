@@ -7,6 +7,18 @@ export function agentKey(agent: AgentAddress): string {
   return `${agent.agentId}/${agent.instanceId}`;
 }
 
+export function agentCardName(agent: AgentSnapshot): string {
+  // The stable name includes a workspace prefix; keep the stored actor intact.
+  if (agent.name) return agent.name.slice(agent.name.indexOf(":") + 1);
+  if (agent.role !== "worker" && agent.label && agent.label !== "Pi session") return agent.label;
+  return "Name unavailable";
+}
+
+export function agentCardRole(agent: AgentSnapshot): string {
+  if (agent.role !== "worker") return agent.role;
+  return agent.label && agent.label !== "Pi session" ? agent.label : "Worker (role unknown)";
+}
+
 export function matchesAgent(agent: AgentAddress, filters: Pick<AgentFilters, "agentId" | "instanceId">): boolean {
   return (!filters.agentId || agent.agentId === filters.agentId) &&
     (!filters.instanceId || agent.instanceId === filters.instanceId);
@@ -29,7 +41,7 @@ export function groupAgents(agents: AgentSnapshot[], allAgents: AgentSnapshot[])
       const parent = agent.parent;
       const owner = parent?.instanceId ? allAgents.find(item => item.agentId === parent.agentId && item.instanceId === parent.instanceId) : undefined;
       const key = role === "worker" ? `${role}/${parent?.agentId ?? "unknown"}/${parent?.instanceId ?? "unknown"}` : role;
-      const label = role === "worker" ? `Workers · parent ${owner?.label ?? (parent ? parent.agentId : "unknown")} · instance ${parent?.instanceId ?? "unknown"}` : role === "coordinator" ? "Coordinators" : "Unverified role";
+      const label = role === "worker" ? `Workers · parent ${owner ? agentCardName(owner) : parent?.agentId ?? "unknown"} · instance ${parent?.instanceId ?? "unknown"}` : role === "coordinator" ? "Coordinators" : "Unverified role";
       const group = groups.get(key) ?? { label, agents: [] };
       group.agents.push(agent);
       groups.set(key, group);

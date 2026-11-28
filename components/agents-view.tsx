@@ -9,7 +9,7 @@ import { Icon } from "@/components/icons";
 import { AgentConversation } from "@/components/agent-conversation";
 import { AgentTopology } from "@/components/agent-topology";
 import { AgentCrossFilters, AgentFleetSummary, AgentStatusNotice, agentControlClass } from "@/components/agent-summary";
-import { agentKey, elapsedTime, epicInsideIds, groupAgents, matchesAgent } from "@/lib/agent-ui";
+import { agentCardName, agentCardRole, agentKey, elapsedTime, epicInsideIds, groupAgents, matchesAgent } from "@/lib/agent-ui";
 import type { AgentSnapshot } from "@/lib/agent-protocol";
 
 export function AgentsView() {
@@ -65,11 +65,17 @@ function AgentCard({ agent, now, allAgents, unavailable }: { agent: AgentSnapsho
   const bead = agent.bead?.projectId === projectId ? beads.find(item => item.id === agent.bead?.beadId) : undefined;
   const relatedEpics = bead ? beads.filter(item => item.issue_type === "epic" && epicInsideIds(beads, item.id)?.has(bead.id)) : [];
   const parent = agent.parent?.instanceId ? allAgents.find(item => item.agentId === agent.parent!.agentId && item.instanceId === agent.parent!.instanceId) : undefined;
-  const displayLabel = agent.role === "worker" && agent.label === "Pi session" ? "Worker (role unknown)" : agent.label;
+  const displayName = agentCardName(agent);
   const summary = agent.role === "worker" ? agent.summary ?? "" : agent.summary ?? "Work summary unknown · no explicit context published";
   const summaryClass = agent.role === "worker" ? "mb-2 break-words text-sm line-clamp-2 [overflow-wrap:anywhere]" : "mb-2 break-words text-sm";
-  return <article className={`min-w-0 rounded-lg border bg-[var(--surface)] p-4 ${selected ? "border-[var(--brand)] ring-1 ring-[var(--brand)]" : "border-border"}`} aria-label={`Agent ${displayLabel}, instance ${agent.instanceId}`}>
-    <div className="flex flex-wrap items-start gap-2"><h3 className="min-w-0 flex-1 break-words text-sm font-semibold">{displayLabel}</h3><button aria-pressed={selected} className={agentControlClass} onClick={() => setFilters({ agentId: selected ? null : agent.agentId, instanceId: selected ? null : agent.instanceId })}>{selected ? "Clear instance filter" : "Filter instance"}</button></div>
+  return <article className={`min-w-0 rounded-lg border bg-[var(--surface)] p-4 ${selected ? "border-[var(--brand)] ring-1 ring-[var(--brand)]" : "border-border"}`} aria-label={`Agent ${displayName}, instance ${agent.instanceId}`}>
+    <div className="flex flex-wrap items-start gap-2">
+      <div className="min-w-0 flex-1 break-words">
+        {agent.role === "worker" && <div className="text-xs uppercase text-muted-foreground">{agentCardRole(agent)}</div>}
+        <h3 className="text-sm font-semibold">{displayName}</h3>
+      </div>
+      <button aria-pressed={selected} className={agentControlClass} onClick={() => setFilters({ agentId: selected ? null : agent.agentId, instanceId: selected ? null : agent.instanceId })}>{selected ? "Clear instance filter" : "Filter instance"}</button>
+    </div>
     <div className="my-2 flex flex-wrap gap-2 text-xs"><span className="rounded border border-border px-2 py-1">Presence: {unavailable ? `last observed ${agent.liveness} · current freshness unknown` : agent.liveness === "online" ? "live (fresh)" : agent.liveness}</span><span className="rounded border border-border px-2 py-1">Work: {agent.workState}</span>{agent.conflict && <strong className="rounded border border-destructive px-2 py-1 text-destructive">Concurrent instance conflict · no unique live target</strong>}{mailWakePaused && <span className="rounded border border-border px-2 py-1" title="Mail-triggered automatic starts are paused. Agent execution is not blocked. Resume in Pi with a new user run or /agent-workspace resume."><span aria-hidden="true" className="line-through">auto-wake</span><span className="sr-only">Mail auto-wake paused. Agent execution is not blocked.</span></span>}</div>
     <p className={summaryClass}>{summary}</p>
     <dl className="space-y-1 break-words text-xs text-muted-foreground [overflow-wrap:anywhere]">
@@ -88,7 +94,7 @@ function AgentCard({ agent, now, allAgents, unavailable }: { agent: AgentSnapsho
       <Field label="Parent instance" value={agent.parent?.instanceId ?? "unknown · no correlation proven"} />
       <Field label="Root session" value="unknown · not inferred from missing parent" />
     </dl>
-    {parent && <button className={`${agentControlClass} mt-2`} onClick={() => setFilters({ agentId: parent.agentId, instanceId: parent.instanceId })}>View parent {parent.label}</button>}
+    {parent && <button className={`${agentControlClass} mt-2`} onClick={() => setFilters({ agentId: parent.agentId, instanceId: parent.instanceId })}>View parent {agentCardName(parent)}</button>}
     <div className="mt-3 flex flex-wrap gap-2">
       {agent.projectId && agent.projectId !== projectId && <Link className={agentControlClass} href={`/p/${encodeURIComponent(agent.projectId)}?view=agents&agent=${encodeURIComponent(agent.agentId)}&instance=${encodeURIComponent(agent.instanceId)}`}>Open linked project</Link>}
       {agent.bead && (agent.bead.projectId === projectId ? <button className={agentControlClass} onClick={() => openDetail(agent.bead!.beadId)}>Open bead {agent.bead.beadId}</button> : <Link className={agentControlClass} href={`/p/${encodeURIComponent(agent.bead.projectId)}?bead=${encodeURIComponent(agent.bead.beadId)}`}>Bead {agent.bead.projectId} / {agent.bead.beadId}</Link>)}

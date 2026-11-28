@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useAgentConversations } from "@/hooks/use-agents";
 import { useAgentFilters } from "@/hooks/use-agent-filters";
 import { useProjects } from "@/hooks/use-projects";
-import { agentKey, elapsedTime, matchesAgent } from "@/lib/agent-ui";
+import { agentCardName, agentCardRole, agentKey, elapsedTime, matchesAgent } from "@/lib/agent-ui";
 import type { AgentConversation, AgentSnapshot } from "@/lib/agent-protocol";
 import styles from "./agent-topology.module.css";
 
@@ -197,10 +197,6 @@ function TopologyGroup({ group, events, ready, continuity, now, unavailable, vis
   </article>;
 }
 
-function workerDisplayLabel(agent: AgentSnapshot): string {
-  return agent.role === "worker" && agent.label === "Pi session" ? "Worker (role unknown)" : agent.label;
-}
-
 function CompactAgent({ agent, now, unavailable, context, owner, event }: {
   agent: AgentSnapshot; now: number; unavailable: boolean; context?: boolean; owner?: boolean; event?: AgentConversation;
 }) {
@@ -224,12 +220,13 @@ export function AgentPresenceCard({ agent, now, unavailable, context, owner, eve
   const mailWakePaused = agent.role === "coordinator" && agent.capabilities.coordinatorMail && agent.suspended;
   const status = unavailable ? "freshness unknown" : agent.conflict ? "instance conflict" : agent.liveness;
   const tool = agent.currentTools[0];
-  const displayLabel = workerDisplayLabel(agent);
+  const displayName = agentCardName(agent);
+  const displayRole = agentCardRole(agent);
   const summary = agent.summary ?? "";
-  const title = `${displayLabel}\n${agentKey(agent)}${summary ? `\n${summary}` : ""}`;
-  return <Card className={styles.agent} style={onSelect ? undefined : { cursor: "default" }} data-owner={owner ? "true" : undefined} data-worker={!owner ? agentKey(agent) : undefined} data-selected={selected} data-static={!onSelect || undefined} data-role={agent.role} aria-pressed={onSelect ? selected : undefined} aria-label={`${onSelect ? selected ? "Clear filter for " : "Filter by " : ""}${displayLabel}, ${agent.role}, ${status}, ${agent.workState}${mailWakePaused ? ", mail auto-wake paused; agent execution is not blocked" : ""}`} title={onSelect ? title : undefined} onClick={onSelect}>
-    <span className={styles.cardTop}><span>{agent.role}{context ? " · context" : ""}</span><span className={styles.status} data-live={live} data-error={agent.conflict || agent.workState === "error"}><i />{status}</span></span>
-    <strong className={styles.name}>{displayLabel} <code>{agent.instanceId.slice(-6)}</code></strong>
+  const title = `${displayName}\n${agentKey(agent)}${summary ? `\n${summary}` : ""}`;
+  return <Card className={styles.agent} style={onSelect ? undefined : { cursor: "default" }} data-owner={owner ? "true" : undefined} data-worker={!owner ? agentKey(agent) : undefined} data-selected={selected} data-static={!onSelect || undefined} data-role={agent.role} aria-pressed={onSelect ? selected : undefined} aria-label={`${onSelect ? selected ? "Clear filter for " : "Filter by " : ""}${displayName}, ${displayRole}, ${status}, ${agent.workState}${mailWakePaused ? ", mail auto-wake paused; agent execution is not blocked" : ""}`} title={onSelect ? title : undefined} onClick={onSelect}>
+    <span className={styles.cardTop}><span>{displayRole}{context ? " · context" : ""}</span><span className={styles.status} data-live={live} data-error={agent.conflict || agent.workState === "error"}><i />{status}</span></span>
+    <strong className={styles.name}>{displayName}</strong>
     <span className={styles.model} title={agent.model ? `${agent.model.provider} / ${agent.model.id}` : undefined}>{agent.model?.id ?? "Model unknown"}</span>
     <span className={styles.summary} aria-hidden={!summary || undefined}>{summary}</span>
     <span className={styles.work}><b>{agent.workState}</b>{mailWakePaused && <span className="line-through" title="Mail-triggered automatic starts are paused. Agent execution is not blocked. Resume in Pi with a new user run or /agent-workspace resume.">auto-wake</span>}</span>
