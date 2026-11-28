@@ -7,11 +7,14 @@ export function agentKey(agent: AgentAddress): string {
   return `${agent.agentId}/${agent.instanceId}`;
 }
 
-export function agentCardName(agent: AgentSnapshot): string {
-  // The stable name includes a workspace prefix; keep the stored actor intact.
-  if (agent.name) return agent.name.slice(agent.name.indexOf(":") + 1);
-  if (agent.role !== "worker" && agent.label && agent.label !== "Pi session") return agent.label;
-  return "Name unavailable";
+export function agentCardIdentity(agent: AgentSnapshot): { name: string; sessionTag?: string } {
+  if (agent.name) {
+    // Split the generated workspace:tab:session name for display only.
+    const [workspace, tab, sessionTag, extra] = agent.name.split(":");
+    return workspace && tab && sessionTag?.length === 4 && extra === undefined ? { name: tab, sessionTag } : { name: agent.name };
+  }
+  if (agent.role !== "worker" && agent.label && agent.label !== "Pi session") return { name: agent.label };
+  return { name: "Name unavailable" };
 }
 
 export function agentCardRole(agent: AgentSnapshot): string {
@@ -41,7 +44,7 @@ export function groupAgents(agents: AgentSnapshot[], allAgents: AgentSnapshot[])
       const parent = agent.parent;
       const owner = parent?.instanceId ? allAgents.find(item => item.agentId === parent.agentId && item.instanceId === parent.instanceId) : undefined;
       const key = role === "worker" ? `${role}/${parent?.agentId ?? "unknown"}/${parent?.instanceId ?? "unknown"}` : role;
-      const label = role === "worker" ? `Workers · parent ${owner ? agentCardName(owner) : parent?.agentId ?? "unknown"} · instance ${parent?.instanceId ?? "unknown"}` : role === "coordinator" ? "Coordinators" : "Unverified role";
+      const label = role === "worker" ? `Workers · parent ${owner ? agentCardIdentity(owner).name : parent?.agentId ?? "unknown"} · instance ${parent?.instanceId ?? "unknown"}` : role === "coordinator" ? "Coordinators" : "Unverified role";
       const group = groups.get(key) ?? { label, agents: [] };
       group.agents.push(agent);
       groups.set(key, group);
