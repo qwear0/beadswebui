@@ -235,7 +235,7 @@ export function AgentPresenceCard({ agent, now, unavailable, context, owner, eve
     <span className={styles.work}><b>{agent.workState}</b>{mailWakePaused && <span className="line-through" title="Mail-triggered automatic starts are paused. Agent execution is not blocked. Resume in Pi with a new user run or /agent-workspace resume.">auto-wake</span>}</span>
     <span className={styles.currentTool} aria-hidden={!tool} title={tool?.name}>{tool && <><span className={styles.currentToolName}>{tool.name}</span><span className={styles.currentToolMeta}>{` · ${elapsedTime(tool.startedAt, live ? now : Date.parse(agent.observedAt))}${agent.currentTools.length > 1 ? ` +${agent.currentTools.length - 1}` : ""}`}</span></>}</span>
     <span className={styles.cardBottom}>
-      {!onSelect && agent.projectId ? <ProjectBoardLink projectId={agent.projectId}>{agent.projectId}</ProjectBoardLink> : <span title={agent.projectId ?? undefined}>{agent.projectId ?? "Unlinked project"}</span>}
+      <span title={agent.projectId ?? undefined}>{agent.projectId ?? "Unlinked project"}</span>
       {agent.bead && <code>{agent.bead.beadId}</code>}
     </span>
     {agent.role === "worker" && <span className={styles.event} aria-hidden={!event} title={event ? `${event.kind} · ${event.updatedAt} · observed native projection, not delivery confirmation` : undefined}>{event ? `${event.kind} · ${elapsedTime(event.updatedAt, now)} ago · observed` : ""}</span>}
