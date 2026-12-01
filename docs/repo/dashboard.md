@@ -1,21 +1,24 @@
-# Global Dashboard and activity descriptions
+# Global Dashboard: active agents, activity, and Insights
 
 > Read this for the project-independent dashboard. See [the repository map](repo_structure.md), [Agent Workspace](agent-workspace.md), [configuration](configuration.md), and [operations](operations.md).
 
 ## 1. Scope and owner
 
 - owner: The app aggregates registered projects' Beads activity and sanitized runtime message history; the app resolves authoritative source text. The durable SQLite queue owns accepted summary work, not a second issue/source database.
-- contract: `/dashboard` is independent of selected project and URL filters. Demo/unregistered projects do not contribute activity.
+- contract: Dashboard is independent of selected project and project-view URL filters. Demo and unregistered projects do not contribute Beads activity or Insights.
 - contract: Neuro-gate mediates external model requests. Event text may reach the provider; local state/cache does not make inference offline.
 
 ## 2. Entry points and key paths
 
-- entrypoint: `app/dashboard/page.tsx`, `components/dashboard.tsx` — global agent topology and activity feed.
+- entrypoint: `app/dashboard/layout.tsx` provides tabs for Active agents (`app/dashboard/page.tsx`, `components/dashboard.tsx`) and Insights (`app/dashboard/insights/page.tsx`, `components/insights-view.tsx`).
 - code: `components/agent-topology.tsx`, `components/dashboard-event-detail.tsx`, `components/dashboard-settings.tsx` — topology, read-only details, settings UI.
 - code: `lib/dashboard-activity.ts`, `lib/dashboard-settings.ts`, `lib/dashboard-summaries.ts`, `lib/dashboard-queue.ts`, `lib/dashboard-worker.ts`, `scripts/dashboard-queue.py` — activity/source resolution, settings/admission, worker authorization, and durable SQLite queue.
+- code: `app/api/dashboard/insights/route.ts` reads registered projects and `lib/insights.ts` computes project metrics and the all-project rollup.
 - entrypoint: `app/api/dashboard/activity/route.ts`, `app/api/dashboard/messages/[messageId]/route.ts`, `app/api/dashboard/settings/route.ts`, `app/api/dashboard/summaries/route.ts`, `app/api/dashboard/worker/route.ts` — browser and private executor HTTP contracts.
 
 ## 3. Main flow
+
+Insights polls every 30 seconds for the selected 7-, 30-, or 90-day rolling window (default 30). Top projects ranks by opened (created) plus closed counts with no row cap, including zero-activity projects. Status transitions take precedence over bead closure timestamps when a project has logged closes, as in project Insights; an absent log uses bead timestamps. Overall cycle percentiles use individual durations pooled across projects, never per-project percentiles. WIP counts and aging describe the current snapshot regardless of range. Unavailable projects are marked without counts and excluded from totals; if none can be read, the UI shows no totals.
 
 1. Dashboard uses the global sanitized agent projection/stream and merges registered real-project activity with authorized mail. In the agent topology, project labels appear only in group headers and link to the respective boards at `/p/{projectId}?view=board` when a project is linked. Project failures remain visible; Demo is excluded. Mail attribution and message detail remain read-only.
 2. The browser requests mail and the Beads snapshot concurrently and renders each as it arrives, merging only matching registration scopes. Mail does not run or wait for Beads exports; pending or failed mail requests do not block scrolling through events already loaded. Both sources poll every 20 seconds (60-second request timeout); history notifications refresh only mail. Beads retains up to 150 events per project, reads two repositories at a time and caches each result for 15 seconds. A failed project refresh may return its last successful snapshot only for the same ID, path, name and attribution scope, with an explicit warning. The registry is checked again after collection.

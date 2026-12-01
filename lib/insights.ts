@@ -52,6 +52,22 @@ export interface InsightsData {
   hasEvents: boolean;
 }
 
+export interface ProjectActivity {
+  id: string;
+  name: string;
+  counts: { opened: number; closed: number } | null;
+}
+
+export interface DashboardInsightsData {
+  days: number;
+  throughput: Pick<DayPoint, "date" | "total">[];
+  createdClosed: CreatedClosedPoint[];
+  cycle: { overall: CycleStat };
+  aging: (Omit<AgingItem, "origin"> & { projectId: string; projectName: string })[];
+  columns: ColumnCount[];
+  projects: ProjectActivity[];
+}
+
 const ms = (iso?: string | null): number | null => {
   if (!iso) return null;
   const t = Date.parse(iso);
@@ -69,19 +85,22 @@ function cycleStat(durations: number[]): CycleStat {
   return { p50: percentile(s, 50), p90: percentile(s, 90), count: s.length };
 }
 
-export function computeInsights(
+function dayBuckets(days: number, now: number) {
+  const buckets: string[] = [];
+  for (let t = now - days * DAY; t <= now; t += DAY) buckets.push(dayKey(t));
+  return buckets;
+}
+
+export function collectProjectInsights(
   beads: Bead[],
   events: RawInteraction[],
   humanAllowlist: string[],
   days: number,
   now: number,
-): InsightsData {
+) {
   const start = now - days * DAY;
   const index = makeIndex(beads);
-
-  // Day buckets across the range (oldest → newest).
-  const buckets: string[] = [];
-  for (let t = start; t <= now; t += DAY) buckets.push(dayKey(t));
+  const buckets = dayBuckets(days, now);
   const tp = new Map(buckets.map((d) => [d, { date: d, human: 0, agent: 0, total: 0 }]));
   const cc = new Map(buckets.map((d) => [d, { date: d, created: 0, closed: 0 }]));
 
@@ -181,12 +200,67 @@ export function computeInsights(
   }));
 
   return {
-    days,
     throughput: buckets.map((d) => tp.get(d)!),
     createdClosed: buckets.map((d) => cc.get(d)!),
-    cycle: { overall: cycleStat(dur.all), human: cycleStat(dur.human), agent: cycleStat(dur.agent) },
+    durations: dur,
     aging: aging.slice(0, 12),
     columns,
     hasEvents,
+  };
+}
+
+export function computeInsights(
+  beads: Bead[], events: RawInteraction[], humanAllowlist: string[], days: number, now: number,
+): InsightsData {
+  const { durations, ...metrics } = collectProjectInsights(beads, events, humanAllowlist, days, now);
+  return {
+    ...metrics,
+    days,
+    cycle: {
+      overall: cycleStat(durations.all), human: cycleStat(durations.human), agent: cycleStat(durations.agent),
+    },
+  };
+}
+
+export function aggregateInsights(
+  projects: { id: string; name: string; metrics: ReturnType<typeof collectProjectInsights> | null }[],
+  days: number,
+  now: number,
+): DashboardInsightsData {
+  const createdClosed = dayBuckets(days, now).map(date => ({ date, created: 0, closed: 0 }));
+  const columns = BOARD_COLUMNS.map(({ id, name, color }) => ({ id, name, color, count: 0 }));
+  const aging: DashboardInsightsData["aging"] = [];
+  const durations: number[] = [];
+  const activity: ProjectActivity[] = [];
+  // Resolve bead IDs, dependency state, and timestamp fallback per project before rolling up.
+  for (const { id, name, metrics } of projects) {
+    if (!metrics) {
+      activity.push({ id, name, counts: null });
+      continue;
+    }
+    let opened = 0;
+    let closed = 0;
+    metrics.createdClosed.forEach((point, index) => {
+      opened += point.created;
+      closed += point.closed;
+      createdClosed[index].created += point.created;
+      createdClosed[index].closed += point.closed;
+    });
+    activity.push({ id, name, counts: { opened, closed } });
+    metrics.columns.forEach((column, index) => { columns[index].count += column.count; });
+    for (const item of metrics.aging) {
+      aging.push({ id: item.id, title: item.title, days: item.days, projectId: id, projectName: name });
+    }
+    for (const hours of metrics.durations.all) durations.push(hours);
+  }
+  const volume = ({ counts }: ProjectActivity) => counts ? counts.opened + counts.closed : -1;
+  activity.sort((a, b) => volume(b) - volume(a) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+  aging.sort((a, b) => b.days - a.days);
+  return {
+    days, createdClosed, columns,
+    throughput: createdClosed.map(({ date, closed }) => ({ date, total: closed })),
+    aging: aging.slice(0, 12),
+    cycle: { overall: cycleStat(durations) },
+    projects: activity,
   };
 }

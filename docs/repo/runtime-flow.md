@@ -12,7 +12,7 @@
 ## 2. Entry points and key paths
 
 - `app/page.tsx` renders `components/launcher.tsx`; `app/p/[projectId]/page.tsx` renders `components/app-shell.tsx`.
-- `app/dashboard/page.tsx` renders `components/dashboard.tsx` without a selected project. It reuses global presence, existing per-project Activity construction, and sanitized mail; [Dashboard](dashboard.md) documents source-validated durable admission, private executor boundary, settings, and legacy cache.
+- `app/dashboard/layout.tsx` links Active agents (`app/dashboard/page.tsx`) and all-project Insights (`app/dashboard/insights/page.tsx`) without a selected project. [Dashboard](dashboard.md) documents the two data flows, source-validated durable admission, settings, and legacy cache.
 - `components/providers.tsx` provides browser query/theme context; `hooks/use-beads.ts` owns issue queries and mutations.
 - `lib/api-client.ts` is the typed browser request surface; `app/api/p/[projectId]/beads/route.ts` is a representative server route.
 - `lib/schema.ts` defines data/input schemas. `lib/api.ts` centralizes API response helpers.

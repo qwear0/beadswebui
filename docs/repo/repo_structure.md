@@ -25,7 +25,7 @@
 - entrypoint: `app/layout.tsx` and `components/providers.tsx` — root layout and browser providers.
 - entrypoint: `app/page.tsx` — project launcher via `components/launcher.tsx`.
 - entrypoint: `app/p/[projectId]/page.tsx` — project page and `components/app-shell.tsx`.
-- entrypoint: `app/dashboard/page.tsx` and `components/dashboard.tsx` — project-independent active agents and merged activity; summary admission and the private worker API are documented in `docs/repo/dashboard.md`.
+- entrypoint: `app/dashboard/layout.tsx` — project-independent Active agents (`app/dashboard/page.tsx`) and all-project Insights (`app/dashboard/insights/page.tsx`); see `docs/repo/dashboard.md`.
 - entrypoint: `app/api/` — route handlers; project issue operations live under `app/api/p/[projectId]/`.
 - entrypoint: `proxy.ts` — request guard and viewer-mode request handling.
 - entrypoint: `instrumentation.ts` and `instrumentation-node.ts` — Node runtime startup and shutdown hooks.
@@ -62,7 +62,7 @@
 - doc: `docs/repo/api-and-beads.md` - HTTP route families, data/error contracts, attachments, and CLI serialization
 - doc: `docs/repo/ui-state.md` - URL navigation, filters, detail trail, preferences, query caches, and themes
 - doc: `docs/repo/agent-workspace.md` - live-agent identity, local runtime protocol, read-only conversations, filters, and activation boundaries
-- doc: `docs/repo/dashboard.md` - global agents/activity, Russian descriptions, centered details, and Neuro-gate settings/cache
+- doc: `docs/repo/dashboard.md` - global active agents, activity, Insights, and Neuro-gate descriptions/settings
 - doc: `docs/repo/operations.md` - local/container launch modes, shutdown, self-update, and optional external integrations
 - doc: `docs/repo/verification.md` - retired test infrastructure, supported checks, and limitations
 

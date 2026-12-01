@@ -36,9 +36,9 @@ function topologyGroups(visible: AgentSnapshot[], agents: AgentSnapshot[]): Grou
 
 function pairKey(a: string, b: string) { return [a, b].sort().join("|"); }
 
-export function AgentTopology({ agents, visible, projectId, now, unavailable, interactive = true }: {
+export function AgentTopology({ agents, visible, projectId, now, unavailable, interactive = true, title = "Active agent topology" }: {
   agents: AgentSnapshot[]; visible: AgentSnapshot[]; projectId?: string; now: number; unavailable: boolean;
-  interactive?: boolean;
+  interactive?: boolean; title?: string;
 }) {
   // Shares the conversation cache/stream; presence never fetches message bodies.
   const history = useAgentConversations(projectId);
@@ -60,9 +60,9 @@ export function AgentTopology({ agents, visible, projectId, now, unavailable, in
   const ready = history.streamContinuity !== null && !!history.data && !historyUnavailable && !unavailable;
   const visibleKeys = new Set(visible.map(agentKey));
 
-  return <section className={styles.topology} aria-label="Active agent topology">
+  return <section className={styles.topology} aria-label={title}>
     <div className={styles.heading}>
-      <div><h2>{unavailable ? "Last observed topology" : "Active agent topology"}</h2><p>Coordinator → workers · exact runtime ownership</p></div>
+      <div><h2>{unavailable ? "Last observed topology" : title}</h2><p>Coordinator → workers · exact runtime ownership</p></div>
       <span>{groups.length} {groups.length === 1 ? "group" : "groups"} · {visible.filter(agent => agent.liveness === "online").length} {unavailable ? "last observed online" : interactive ? "online in filter" : "online"}</span>
     </div>
     {!groups.length && <p className={styles.empty}>{unavailable ? "No last-observed online instances available." : interactive ? "No online agents match the selected scope and filters." : "No active runtime agents observed."}{interactive && " Stale and ended instances remain in the fleet below."}</p>}

@@ -40,6 +40,14 @@ export function useDashboardActivity() {
     beadPage: beads.error instanceof ApiError ? undefined : beads.data };
 }
 
+export function useDashboardInsights(days: number) {
+  return useQuery({
+    queryKey: ["dashboard", "insights", days],
+    queryFn: ({ signal }) => api.dashboardInsights(days, signal),
+    refetchInterval: 30000,
+  });
+}
+
 export function useDashboardSettings() {
   return useQuery({ queryKey: ["dashboard", "settings"], queryFn: api.dashboardSettings, staleTime: 30_000 });
 }

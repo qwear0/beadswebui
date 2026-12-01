@@ -2,6 +2,8 @@ import type { Bead, CreateInput, UpdateInput, DepType } from "./schema";
 import type { DashboardActivityResponse, DashboardEventRef, DashboardSettings, DashboardSummaryAdmitEntry, DashboardSummaryItemsResponse, DashboardSummaryScope } from "./dashboard-types";
 import type { AgentMessage, AgentTelemetryError } from "./agent-protocol";
 import type { UpdateStatus, UpdateResult, UpdateChannel, UpdateTarget } from "./update-types";
+import type { DashboardInsightsData, InsightsData } from "./insights";
+export type { DashboardInsightsData, InsightsData } from "./insights";
 import type { AgentsResponse, AgentConversationsResponse, AgentMessagesResponse, AgentPageOptions } from "./agent-protocol";
 export type { AgentsResponse, AgentSnapshot, AgentConversation, AgentMessage, AgentReceipt, AgentConversationsResponse, AgentMessagesResponse, AgentPageOptions } from "./agent-protocol";
 
@@ -33,20 +35,6 @@ export interface ActivityItem {
 }
 export interface ActivityResponse {
   items: ActivityItem[];
-}
-
-export interface InsightsData {
-  days: number;
-  throughput: { date: string; human: number; agent: number; total: number }[];
-  createdClosed: { date: string; created: number; closed: number }[];
-  cycle: {
-    overall: { p50: number; p90: number; count: number };
-    human: { p50: number; p90: number; count: number };
-    agent: { p50: number; p90: number; count: number };
-  };
-  aging: { id: string; title: string; days: number; origin: "human" | "agent" }[];
-  columns: { id: string; name: string; color: string; count: number }[];
-  hasEvents: boolean;
 }
 
 export interface AssistResult {
@@ -241,6 +229,9 @@ export const api = {
 
   insights: (projectId: string, days: number) =>
     request<InsightsData>(`${base(projectId)}/insights?days=${days}`),
+
+  dashboardInsights: (days: number, signal: AbortSignal) =>
+    request<DashboardInsightsData>(`/api/dashboard/insights?days=${days}`, { signal }),
 
   gamification: (projectId: string) =>
     request<GamificationData>(`${base(projectId)}/gamification`),

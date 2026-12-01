@@ -42,7 +42,7 @@ export function Dashboard() {
       {unavailable && <p role="alert" className="mb-3 text-sm text-destructive">Данные агентов недоступны.{snapshot ? " Показан последний полученный снимок; текущая активность не подтверждена." : ""}{agents.error ? ` ${agents.error.message}` : ""}</p>}
       {!unavailable && delayed && <p role="alert" className="mb-3 text-sm text-destructive">Обновление сведений об агентах задерживается. Показан последний полученный снимок; текущая активность не подтверждена.</p>}
       {!unavailable && partialPresence && <p role="alert" className="mb-3 text-sm text-destructive">Часть сведений об агентах недоступна.</p>}
-      {snapshot && <AgentTopology agents={active} visible={active} now={observedNow} unavailable={unavailable || delayed} interactive={false} />}
+      {snapshot && <AgentTopology agents={active} visible={active} now={observedNow} unavailable={unavailable || delayed} interactive={false} title="Active agents" />}
     </section>
     <aside aria-label="Активность всех проектов" className="flex min-h-0 h-1/2 flex-col border-t border-border bg-[var(--surface)] lg:h-full lg:w-[420px] lg:shrink-0 lg:border-l lg:border-t-0 xl:w-[460px]">
       <div className="flex h-14 shrink-0 items-center px-4 pr-16 text-xs text-muted-foreground" role="status">

@@ -60,7 +60,7 @@ Example bookmark using a registered project ID:
 
 ### Global Dashboard
 
-- contract: `/dashboard` is a standalone route linked from launcher/sidebar, not a project view or another project selector. It ignores project filter URLs and has no navigation/header/filter controls; the top-right gear opens its Settings modal.
+- contract: The launcher/sidebar links to the standalone Dashboard, not a project view or another project selector. Its tabs link to Active agents (`/dashboard`, with the activity feed and Settings gear) and Insights (`/dashboard/insights`, with a time-range selector). Neither uses project-view filters.
 - contract: Dashboard reuses compact presence cards as non-interactive articles with project display names, showing server-confirmed online instances. Delayed or unavailable updates retain the last available topology with an explicit last-observed warning; local elapsed time does not silently delete cards. Events open centered details: existing read-only issue information with its own trail, or the existing exact-message card and receipt facts. Local selection does not modify project URL state.
 - contract: Query keys begin with `dashboard`; mail and Beads activity poll separately every 20 seconds; only mail is invalidated by global history revisions. The browser merges matching registration scopes in event-time order. Intersection observers schedule near-viewport descriptions separately by source (up to 40 references per request); scrolling or a background check does not hide a confirmed description. A changed event identity, settings/scope reset or an authoritative response without text removes it. Transport errors are shown separately. Failed descriptions retain explicit cooled retries without automatic billable retries. Cached text is not clipped or rewritten to enforce length. See [Dashboard](dashboard.md).
 
@@ -71,6 +71,7 @@ Example bookmark using a registered project ID:
 | Default to Focus | localStorage `bmus.default-focus` | Browser-wide, across projects. |
 | Board blocked-column mode, sort mode, update checks/channel | localStorage `bmus.board` | Browser-wide; defaults: automatic blocked column, manual sort, checks on, stable channel. |
 | Theme | localStorage `bmus.theme.{projectId}`; launcher uses `bmus.theme` | Browser/project; reads can fall back to legacy `bmus-theme`. |
+| Insights WIP limits | localStorage `bmus.wipLimits` (project view), `bmus.dashboard.wipLimits` (Dashboard) | Separate browser-wide limits for project views and for the all-project total. |
 | Manual issue order | App config through the order endpoint | Server/project/column; not localStorage or issue metadata. |
 | Detail trail, selection, create dialog | React state; current issue also represented in URL | Current project shell. |
 
