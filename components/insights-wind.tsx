@@ -3,14 +3,20 @@
 import { useEffect, useRef, useState } from "react";
 
 const FRAME_MS = 1000 / 30;
-const TAU = Math.PI * 2;
+const DEPTH_LAYERS = Array.from({ length: 6 }, (_, index) => {
+  const depth = index / 5; // Far to near, all on the same canvas.
+  return {
+    size: 1 + 1.8 * depth, opacity: 0.26 + 0.46 * depth, speed: 0.54 + 0.95 * depth,
+    offsetX: (depth - 0.5) * 200, offsetY: (0.5 - depth) * 120,
+  };
+});
 
 function startWind(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, onEmpty: () => void) {
   let width = 0, height = 0, count = 0;
-  let particles: { x: number; y: number; speed: number }[] = [];
+  let particles: { x: number; y: number; speed: number; layer: (typeof DEPTH_LAYERS)[number] }[] = [];
   const vortex = () => ({
     x: width * (0.12 + Math.random() * 0.76), y: height * (0.12 + Math.random() * 0.76),
-    radius: Math.min(width, height, 700) * (0.15 + Math.random() * 0.13),
+    radius: Math.min(width, height, 700) * (0.20 + Math.random() * 0.13),
     spin: Math.random() < 0.5 ? -1 : 1, strength: 0, age: 0, life: 5 + Math.random() * 4,
   });
   let eddies: ReturnType<typeof vortex>[] = [];
@@ -22,12 +28,12 @@ function startWind(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, onE
     canvas.height = Math.round(height * scale);
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
     ctx.fillStyle = getComputedStyle(canvas).color;
-    ctx.globalAlpha = 0.58;
     if (canvas.hasAttribute("data-departing")) return;
     count = Math.min(1200, Math.max(250, Math.round(width * height / 1400)));
-    particles = Array.from({ length: count }, () => ({
-      x: Math.random() * width, y: Math.random() * height, speed: 0.7 + Math.random() * 0.6,
-    }));
+    particles = Array.from({ length: count }, () => {
+      const layer = DEPTH_LAYERS[Math.floor(Math.random() ** 1.35 * DEPTH_LAYERS.length)];
+      return { x: Math.random() * width, y: Math.random() * height, layer, speed: layer.speed * (0.92 + Math.random() * 0.16) };
+    });
     eddies = Array.from({ length: width < 600 ? 2 : 4 }, () => {
       const e = vortex();
       e.age = e.life * (0.15 + Math.random() * 0.65);
@@ -62,22 +68,23 @@ function startWind(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, onE
       else e.strength = 520 * e.spin * Math.sin(Math.PI * e.age / e.life);
     }
     ctx.clearRect(0, 0, width, height);
-    ctx.beginPath();
     for (let i = 0; i < count; i++) {
       const p = particles[i];
-      const bend = Math.sin(p.x / 170 + p.y / 180 - time * 0.35);
-      const lane = (p.y - 32 * bend) / 130 * TAU;
-      let vx = 90 + 22 * Math.cos(lane);
-      let vy = 13 * bend - 18 * Math.sin(lane);
+      const { offsetX, offsetY, size, opacity } = p.layer;
+      const x = p.x + offsetX, y = p.y + offsetY;
+      // Crosswise waves bend the stream without pulling particles into lane centers.
+      let vx = 90 + 20 * Math.cos(y / 150 + time * 0.21);
+      let vy = 24 * Math.sin(x / 200 - time * 0.35);
       for (const e of eddies) {
-        const dx = (p.x - e.x) / e.radius, dy = (p.y - e.y) / e.radius;
+        const dx = (x - e.x) / e.radius, dy = (y - e.y) / e.radius;
         const influence = 1 - dx * dx - dy * dy;
         if (influence <= 0) continue;
         const turn = e.strength * influence * influence;
         vx -= dy * turn;
         vy += dx * turn;
       }
-      ctx.rect(Math.round(p.x), Math.round(p.y), 2, 2);
+      ctx.globalAlpha = opacity;
+      ctx.fillRect(p.x, p.y, size, size);
       // Ease out of the eddies into a rightward gust, keeping individual speeds.
       if (departing) vx = Math.max(0, vx) + width * 1.6 * exitTime;
       p.x += vx * p.speed * dt;
@@ -93,7 +100,6 @@ function startWind(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, onE
         else if (p.y > height) p.y -= height;
       }
     }
-    ctx.fill();
   };
   frame = requestAnimationFrame(draw);
   return () => { cancelAnimationFrame(frame); observer.disconnect(); };
