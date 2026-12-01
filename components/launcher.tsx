@@ -136,6 +136,7 @@ function ProjectCard({ project }: { project: ProjectInfo }) {
   const remove = useMutation({
     mutationFn: () => api.projects.remove(project.id),
     onSuccess: () => {
+      qc.removeQueries({ queryKey: ["dashboard", "insights"] });
       qc.invalidateQueries({ queryKey: ["projects"] });
       toast.success(`Removed ${project.name}`);
     },

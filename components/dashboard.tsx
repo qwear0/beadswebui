@@ -5,7 +5,8 @@ import type { AgentsResponse } from "@/lib/api-client";
 import { avatarColor, initials, relTime } from "@/lib/beads-view";
 import { useAgents } from "@/hooks/use-agents";
 import { useDashboardActivity, useDashboardSettings, useDashboardSummaries } from "@/hooks/use-dashboard";
-import { AgentTopology } from "@/components/agent-topology";
+import { AgentTopology, topologyGroups } from "@/components/agent-topology";
+import { DashboardHeader, dashboardFeedWidth } from "@/components/dashboard-header";
 import { DashboardSettingsDialog } from "@/components/dashboard-settings";
 import { DashboardEventDetail } from "@/components/dashboard-event-detail";
 import { compareDashboardEvents, dashboardSummaryIdentity, isDashboardEventId, type DashboardEvent, type DashboardEventRef, type DashboardSummaryItem } from "@/lib/dashboard-types";
@@ -35,22 +36,27 @@ export function Dashboard() {
   const delayed = !!snapshot && (elapsed > 45_000 || active.some(agent => observedNow - Date.parse(agent.observedAt) > 45_000));
   const unavailable = !!agents.error || agents.data?.availability === "unavailable";
   const partialPresence = snapshot?.errors.some(error => error.code !== "unlinked_agents" && ["presence", "state", "registry"].includes(error.source));
-  return <main className="relative flex h-full min-h-0 flex-col overflow-hidden bg-background text-foreground lg:flex-row" aria-label="Dashboard">
-    <button aria-label="Settings" onClick={() => setSettingsOpen(true)} className="absolute right-4 top-3 z-10 flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-[var(--surface)] text-[var(--text-2)] hover:bg-[var(--surface-2)]"><Settings size={18} /></button>
-    <section aria-label="Активные агенты" className="bd-scroll min-h-0 flex-1 overflow-y-auto p-4 pr-16 lg:pr-4">
-      {agents.isLoading && <Loader2 className="animate-spin text-muted-foreground" aria-label="Загрузка агентов" size={18} />}
-      {unavailable && <p role="alert" className="mb-3 text-sm text-destructive">Данные агентов недоступны.{snapshot ? " Показан последний полученный снимок; текущая активность не подтверждена." : ""}{agents.error ? ` ${agents.error.message}` : ""}</p>}
-      {!unavailable && delayed && <p role="alert" className="mb-3 text-sm text-destructive">Обновление сведений об агентах задерживается. Показан последний полученный снимок; текущая активность не подтверждена.</p>}
-      {!unavailable && partialPresence && <p role="alert" className="mb-3 text-sm text-destructive">Часть сведений об агентах недоступна.</p>}
-      {snapshot && <AgentTopology agents={active} visible={active} now={observedNow} unavailable={unavailable || delayed} interactive={false} title="Active agents" />}
-    </section>
-    <aside aria-label="Активность всех проектов" className="flex min-h-0 h-1/2 flex-col border-t border-border bg-[var(--surface)] lg:h-full lg:w-[420px] lg:shrink-0 lg:border-l lg:border-t-0 xl:w-[460px]">
-      <div className="flex h-14 shrink-0 items-center px-4 pr-16 text-xs text-muted-foreground" role="status">
-        {activity.beads.isFetching && (activity.beads.data ? "Обновляются события Beads…" : "Загружаются события Beads…")}
-      </div>
-      {settings.error && <p role="alert" className="p-4 text-sm text-destructive">{settings.error.message}</p>}
-      {settings.data && <DashboardFeed key={JSON.stringify([settings.data, activity.scope])} activity={activity} now={now || settings.dataUpdatedAt} onSelect={setSelected} />}
-    </aside>
+  const groups = topologyGroups(active, active);
+  return <main className="flex h-full min-h-0 flex-col" aria-label="Dashboard">
+    <DashboardHeader active="/dashboard" activity={<>
+      <span className="text-xs text-muted-foreground" role="status">{activity.beads.isFetching && (activity.beads.data ? "Обновляются события Beads…" : "Загружаются события Beads…")}</span>
+      <button aria-label="Settings" onClick={() => setSettingsOpen(true)} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-[var(--surface)] text-[var(--text-2)] hover:bg-[var(--surface-2)]"><Settings size={18} /></button>
+    </>}>
+      {snapshot && <span className="text-right text-xs text-muted-foreground">{groups.length} {groups.length === 1 ? "group" : "groups"} · {active.length} {unavailable || delayed ? "last observed online" : "online"}</span>}
+    </DashboardHeader>
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
+      <section aria-label="Активные агенты" className="bd-scroll min-h-0 flex-1 overflow-y-auto p-4">
+        {agents.isLoading && <Loader2 className="animate-spin text-muted-foreground" aria-label="Загрузка агентов" size={18} />}
+        {unavailable && <p role="alert" className="mb-3 text-sm text-destructive">Данные агентов недоступны.{snapshot ? " Показан последний полученный снимок; текущая активность не подтверждена." : ""}{agents.error ? ` ${agents.error.message}` : ""}</p>}
+        {!unavailable && delayed && <p role="alert" className="mb-3 text-sm text-destructive">Обновление сведений об агентах задерживается. Показан последний полученный снимок; текущая активность не подтверждена.</p>}
+        {!unavailable && partialPresence && <p role="alert" className="mb-3 text-sm text-destructive">Часть сведений об агентах недоступна.</p>}
+        {snapshot && <AgentTopology agents={active} visible={active} now={observedNow} unavailable={unavailable || delayed} interactive={false} groups={groups} />}
+      </section>
+      <aside aria-label="Активность всех проектов" className={`flex min-h-0 h-1/2 flex-col border-t border-border bg-[var(--surface)] lg:h-full lg:border-l lg:border-t-0 ${dashboardFeedWidth}`}>
+        {settings.error && <p role="alert" className="p-4 text-sm text-destructive">{settings.error.message}</p>}
+        {settings.data && <DashboardFeed key={JSON.stringify([settings.data, activity.scope])} activity={activity} now={now || settings.dataUpdatedAt} onSelect={setSelected} />}
+      </aside>
+    </div>
     {settingsOpen && settings.data && <DashboardSettingsDialog settings={settings.data} onClose={() => setSettingsOpen(false)} />}
     {selected && <DashboardEventDetail event={selected} agents={agents.data?.agents ?? []} onClose={() => setSelected(null)} />}
   </main>;

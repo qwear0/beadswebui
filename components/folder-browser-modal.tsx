@@ -45,6 +45,7 @@ function Browser({ onClose }: { onClose: () => void }) {
   const add = useMutation({
     mutationFn: (p: string) => api.projects.add(p),
     onSuccess: (entry) => {
+      qc.removeQueries({ queryKey: ["dashboard", "insights"] });
       qc.invalidateQueries({ queryKey: ["projects"] });
       toast.success(`Added ${entry.name}`);
       onClose();

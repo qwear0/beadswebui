@@ -91,18 +91,8 @@ function dayBuckets(days: number, now: number) {
   return buckets;
 }
 
-export function collectProjectInsights(
-  beads: Bead[],
-  events: RawInteraction[],
-  humanAllowlist: string[],
-  days: number,
-  now: number,
-) {
-  const start = now - days * DAY;
+export function prepareInsights(beads: Bead[], events: RawInteraction[], humanAllowlist: string[]) {
   const index = makeIndex(beads);
-  const buckets = dayBuckets(days, now);
-  const tp = new Map(buckets.map((d) => [d, { date: d, human: 0, agent: 0, total: 0 }]));
-  const cc = new Map(buckets.map((d) => [d, { date: d, created: 0, closed: 0 }]));
 
   // From the interaction log: first in_progress per issue + close events.
   const firstInProgress = new Map<string, number>();
@@ -120,58 +110,28 @@ export function collectProjectInsights(
   }
   const hasEvents = closeEvents.length > 0 || firstInProgress.size > 0;
 
-  // Closes: from the log when present, else synthesized from bead.closed_at.
-  type Close = { bead: Bead; at: number; origin: Origin };
-  const closes: Close[] = [];
+  // Retain metric inputs, not exported prose, comments or raw log records.
+  const closes: { at: number; origin: Origin; hours: number | null }[] = [];
+  const addClose = (bead: Bead, at: number, origin: Origin) => {
+    const start = firstInProgress.get(bead.id) ?? ms(bead.started_at) ?? ms(bead.created_at);
+    closes.push({ at, origin, hours: start !== null && at > start ? (at - start) / 3_600_000 : null });
+  };
   if (closeEvents.length > 0) {
     for (const ce of closeEvents) {
       const bead = index.get(ce.issueId);
       if (!bead) continue;
-      closes.push({ bead, at: ce.at, origin: originOf(ce.actor, humanAllowlist) });
+      addClose(bead, ce.at, originOf(ce.actor, humanAllowlist));
     }
   } else {
     for (const b of beads) {
       const at = ms(b.closed_at);
       if (at === null) continue;
-      closes.push({ bead: b, at, origin: originOf(b.assignee || b.created_by, humanAllowlist) });
+      addClose(b, at, originOf(b.assignee || b.created_by, humanAllowlist));
     }
   }
 
-  // Throughput + closed counts.
-  for (const c of closes) {
-    if (c.at < start || c.at > now) continue;
-    const k = dayKey(c.at);
-    const point = tp.get(k);
-    if (point) {
-      point.total++;
-      if (c.origin === "human") point.human++;
-      else point.agent++;
-    }
-    const ccp = cc.get(k);
-    if (ccp) ccp.closed++;
-  }
-  // Created counts.
-  for (const b of beads) {
-    const at = ms(b.created_at);
-    if (at === null || at < start || at > now) continue;
-    const ccp = cc.get(dayKey(at));
-    if (ccp) ccp.created++;
-  }
-
-  // Cycle time (in_progress → close), falling back to created → close.
-  const dur = { all: [] as number[], human: [] as number[], agent: [] as number[] };
-  for (const c of closes) {
-    if (c.at < start || c.at > now) continue;
-    const startT =
-      firstInProgress.get(c.bead.id) ?? ms(c.bead.started_at) ?? ms(c.bead.created_at);
-    if (startT === null || c.at <= startT) continue;
-    const hours = (c.at - startT) / 3_600_000;
-    dur.all.push(hours);
-    (c.origin === "human" ? dur.human : dur.agent).push(hours);
-  }
-
-  // Aging WIP: still in progress, time since work started.
-  const aging: AgingItem[] = [];
+  const created = beads.map(b => ms(b.created_at)).filter(at => at !== null);
+  const aging: (Omit<AgingItem, "days"> & { start: number })[] = [];
   for (const b of beads) {
     if (b.status !== "in_progress" && b.status !== "hooked") continue;
     const startT =
@@ -180,11 +140,10 @@ export function collectProjectInsights(
     aging.push({
       id: b.id,
       title: b.title,
-      days: Math.round(((now - startT) / DAY) * 10) / 10,
+      start: startT,
       origin: originOf(b.assignee || b.created_by, humanAllowlist),
     });
   }
-  aging.sort((a, b) => b.days - a.days);
 
   // Column counts (current snapshot) for WIP limits.
   const counts = new Map(BOARD_COLUMNS.map((c) => [c.id, 0]));
@@ -199,20 +158,45 @@ export function collectProjectInsights(
     count: counts.get(c.id) ?? 0,
   }));
 
+  return { created, closes, aging, columns, hasEvents };
+}
+
+export function collectProjectInsights(source: ReturnType<typeof prepareInsights>, days: number, now: number) {
+  const start = now - days * DAY;
+  const buckets = dayBuckets(days, now);
+  const tp = new Map(buckets.map(date => [date, { date, human: 0, agent: 0, total: 0 }]));
+  const cc = new Map(buckets.map(date => [date, { date, created: 0, closed: 0 }]));
+  const dur = { all: [] as number[], human: [] as number[], agent: [] as number[] };
+  for (const { at, origin, hours } of source.closes) {
+    if (at < start || at > now) continue;
+    const key = dayKey(at);
+    const point = tp.get(key);
+    if (point) { point.total++; point[origin]++; }
+    const count = cc.get(key);
+    if (count) count.closed++;
+    if (hours !== null) { dur.all.push(hours); dur[origin].push(hours); }
+  }
+  for (const at of source.created) {
+    if (at < start || at > now) continue;
+    const count = cc.get(dayKey(at));
+    if (count) count.created++;
+  }
+  const aging = source.aging.map(({ start, ...item }) => ({ ...item, days: Math.round((now - start) / DAY * 10) / 10 }));
+  aging.sort((a, b) => b.days - a.days);
   return {
     throughput: buckets.map((d) => tp.get(d)!),
     createdClosed: buckets.map((d) => cc.get(d)!),
     durations: dur,
     aging: aging.slice(0, 12),
-    columns,
-    hasEvents,
+    columns: source.columns,
+    hasEvents: source.hasEvents,
   };
 }
 
 export function computeInsights(
   beads: Bead[], events: RawInteraction[], humanAllowlist: string[], days: number, now: number,
 ): InsightsData {
-  const { durations, ...metrics } = collectProjectInsights(beads, events, humanAllowlist, days, now);
+  const { durations, ...metrics } = collectProjectInsights(prepareInsights(beads, events, humanAllowlist), days, now);
   return {
     ...metrics,
     days,

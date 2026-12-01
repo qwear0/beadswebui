@@ -13,6 +13,7 @@ import {
   Legend,
 } from "recharts";
 import { useApp } from "@/components/app-context";
+import { DashboardHeader } from "@/components/dashboard-header";
 import { useInsights } from "@/hooks/use-beads";
 import { useDashboardInsights } from "@/hooks/use-dashboard";
 import type { DashboardInsightsData, InsightsData } from "@/lib/api-client";
@@ -59,39 +60,35 @@ function InsightsPage({ days, setDays, data, isLoading, error, attribution }: {
   error?: Error | null;
   attribution?: { split: boolean; setSplit: (split: boolean) => void };
 }) {
+  const range = (
+    <div role="group" aria-label="Time range" className="flex shrink-0 overflow-hidden rounded-[8px] border border-border">
+      {RANGES.map((r) => (
+        <button
+          key={r}
+          type="button"
+          aria-pressed={days === r}
+          onClick={() => setDays(r)}
+          className={`px-[10px] py-[5px] text-[12px] ${
+            days === r ? "bg-[var(--brand)] text-white" : "bg-[var(--surface-2)] text-[var(--text-2)]"
+          }`}
+        >
+          {r}d
+        </button>
+      ))}
+    </div>
+  );
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex flex-wrap items-center gap-3 border-b border-border px-6 py-4">
+      {attribution ? <div className="flex flex-wrap items-center gap-3 border-b border-border px-6 py-4">
         <h1 className="text-[15px] font-[650]">Insights</h1>
-        <span className="text-[12px] text-[var(--text-3)]">· {attribution ? "flow metrics, human vs agent" : "flow metrics across all projects"}</span>
+        <span className="text-[12px] text-[var(--text-3)]">· flow metrics, human vs agent</span>
         <span className="flex-1" />
-        {attribution && (
-          <label className="flex items-center gap-[6px] text-[12px] text-[var(--text-2)]">
-            <input
-              type="checkbox"
-              checked={attribution.split}
-              onChange={(e) => attribution.setSplit(e.target.checked)}
-              style={{ accentColor: "var(--brand)" }}
-            />
-            Split by human/agent
-          </label>
-        )}
-        <div className="flex overflow-hidden rounded-[8px] border border-border">
-          {RANGES.map((r) => (
-            <button
-              key={r}
-              type="button"
-              aria-pressed={days === r}
-              onClick={() => setDays(r)}
-              className={`px-[10px] py-[5px] text-[12px] ${
-                days === r ? "bg-[var(--brand)] text-white" : "bg-[var(--surface-2)] text-[var(--text-2)]"
-              }`}
-            >
-              {r}d
-            </button>
-          ))}
-        </div>
-      </div>
+        <label className="flex items-center gap-[6px] text-[12px] text-[var(--text-2)]">
+          <input type="checkbox" checked={attribution.split} onChange={(e) => attribution.setSplit(e.target.checked)} style={{ accentColor: "var(--brand)" }} />
+          Split by human/agent
+        </label>
+        {range}
+      </div> : <DashboardHeader active="/dashboard/insights">{range}</DashboardHeader>}
 
       <div className="min-h-0 flex-1 overflow-y-auto p-5">
         {isLoading && !data ? (
