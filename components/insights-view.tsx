@@ -14,6 +14,7 @@ import {
 } from "recharts";
 import { useApp } from "@/components/app-context";
 import { DashboardHeader } from "@/components/dashboard-header";
+import { InsightsWind } from "@/components/insights-wind";
 import { useInsights } from "@/hooks/use-beads";
 import { useDashboardInsights } from "@/hooks/use-dashboard";
 import type { DashboardInsightsData, InsightsData } from "@/lib/api-client";
@@ -90,9 +91,9 @@ function InsightsPage({ days, setDays, data, isLoading, error, attribution }: {
         {range}
       </div> : <DashboardHeader active="/dashboard/insights">{range}</DashboardHeader>}
 
-      <div className="min-h-0 flex-1 overflow-y-auto p-5">
+      <div className="relative min-h-0 flex-1 overflow-y-auto p-5">
         {isLoading && !data ? (
-          <div className="p-8 text-center text-[13px] text-[var(--text-3)]">Loading insights…</div>
+          attribution ? <div className="p-8 text-center text-[13px] text-[var(--text-3)]">Loading insights…</div> : <InsightsWind />
         ) : error ? (
           <div role="alert" className="p-8 text-center text-[13px] text-destructive">Could not load Insights. {error.message}</div>
         ) : !data ? (
