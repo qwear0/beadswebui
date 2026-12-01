@@ -33,11 +33,11 @@ export function fail(err: unknown) {
     // parse_error means bd's output drifted from our schema — a server-side
     // integration failure, not a bad client request.
     const status =
-      err.code === "not_found" ? 404 : err.code === "parse_error" ? 500 : 400;
+      err.code === "not_found" ? 404 : err.code === "bd_export_timeout" ? 504 : err.code === "parse_error" ? 500 : 400;
     return NextResponse.json({ error: err.message, code: err.code }, { status });
   }
   if (err instanceof ConfigError) {
-    const status = err.code === "unknown_project" ? 404 : 400;
+    const status = err.code === "unknown_project" ? 404 : err.code === "config_busy" ? 409 : 400;
     return NextResponse.json({ error: err.message, code: err.code }, { status });
   }
   const message = err instanceof Error ? err.message : "Internal error";

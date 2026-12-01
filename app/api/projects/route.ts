@@ -20,8 +20,12 @@ function annotate(p: ProjectEntry | DemoProject) {
 }
 
 export async function GET() {
-  const projects = [DEMO_PROJECT, ...listProjects()].map(annotate);
-  return ok({ projects });
+  try {
+    const projects = [DEMO_PROJECT, ...listProjects()].map(annotate);
+    return ok({ projects });
+  } catch (e) {
+    return fail(e);
+  }
 }
 
 const addSchema = z.object({ path: z.string().min(1) });

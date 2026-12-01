@@ -32,7 +32,7 @@
 Live refresh anchors:
 
 - `lib/beads-watch.ts`: a shared, reference-counted, non-recursive watch of the project's Beads directory. Recursive watching would observe nested Dolt rewrites caused by reads and create a refetch loop.
-- `app/api/p/[projectId]/beads/stream/route.ts`: SSE route subscription.
+- `app/api/p/[projectId]/beads/stream/route.ts`: SSE route subscription; cancel, request abort, failed send, and shutdown all release the subscriber, heartbeat, and registry entry.
 - `hooks/use-beads-stream.ts`: EventSource connection and invalidation of issue/activity queries; demo skips the stream.
 - `lib/sse-registry.ts` and `instrumentation-node.ts`: registered stream closure on shutdown so indefinitely open requests do not prevent server exit.
 - `lib/agent-projection.ts`, `lib/agent-watch.ts` and `hooks/use-agents.ts`: separate agent snapshot/history observation and browser invalidation. Presence changes must not invoke Beads or reload conversation bodies; agent streams share the shutdown registry.

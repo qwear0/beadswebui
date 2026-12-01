@@ -40,19 +40,19 @@ export interface BeadsStore {
   doctor(): Promise<DoctorInfo>;
 }
 
-// One store per project id. Demo always maps to the shared in-memory store.
-const stores = new Map<string, BeadsStore>();
+// One store per current project registration. Demo always uses the in-memory store.
+const stores = new Map<string, { path: string; store: BeadsStore }>();
 
 export async function getStore(projectId: string): Promise<BeadsStore> {
   if (projectId === DEMO_PROJECT.id) return demoStore;
 
-  const cached = stores.get(projectId);
-  if (cached) return cached;
-
   const project = getProject(projectId);
   if (!project || project.path === null) {
+    stores.delete(projectId);
     throw new ConfigError(`Unknown project: ${projectId}`, "unknown_project");
   }
+  const cached = stores.get(projectId);
+  if (cached?.path === project.path) return cached.store;
   if (!(await isBdAvailable(project.path))) {
     throw new ConfigError(
       `bd is not available for "${project.name}" (${project.path}). ` +
@@ -60,10 +60,13 @@ export async function getStore(projectId: string): Promise<BeadsStore> {
       "bd_unavailable",
     );
   }
+  // Another request may have initialized this store during the shared probe.
+  const ready = stores.get(projectId);
+  if (ready?.path === project.path) return ready.store;
+  // Record the first open and confirm the registration still points here.
+  touchProject(projectId, project.path);
   const store = createBdStore(project.path);
-  stores.set(projectId, store);
-  // First resolution this session — record that the project was opened.
-  touchProject(projectId);
+  stores.set(projectId, { path: project.path, store });
   return store;
 }
 

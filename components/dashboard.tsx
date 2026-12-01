@@ -159,9 +159,9 @@ function DashboardFeed({ activity, now, onSelect }: { activity: ReturnType<typeo
     const target = sentinel.current;
     if (!target) return;
     const observer = new IntersectionObserver(entries => {
-      if (!entries.some(entry => entry.isIntersecting) || isFetching || error) return;
+      if (!entries.some(entry => entry.isIntersecting)) return;
       if (limit < items.length) setLimit(current => current + 30);
-      else if (hasNextPage) void fetchNextPage();
+      else if (hasNextPage && !isFetching && !error) void fetchNextPage();
     }, { root: root.current, rootMargin: "160px" });
     observer.observe(target);
     return () => observer.disconnect();

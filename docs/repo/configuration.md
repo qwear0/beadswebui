@@ -22,7 +22,7 @@
 1. The launcher lists registered project entries plus the built-in `demo` project, whose path is null.
 2. Registering a folder resolves its path and requires a `.beads` directory. It does not initialize a new Beads database. The server interprets the path on its own filesystem, including inside Docker.
 3. Registration reuses an existing entry for the same directory or creates an ID, name, path, and timestamps. API results also annotate whether the Beads directory still exists.
-4. Requests to a real project resolve its registry entry, check CLI availability, and cache a store per project ID. Demo always uses the shared process-local in-memory store.
+4. Requests to a real project resolve its current registry entry and reuse a store only for the registered path. Failed availability checks are retried on later requests. Demo always uses the shared process-local in-memory store.
 5. Renaming changes the display name, not the directory. Removing a registration removes saved ordering and the cached store, not the project folder or its issues.
 6. On initial configuration migration only, a missing project registry can be populated from the old `repoPath`, then `BEADS_REPO`, then the server's working directory, if that folder contains `.beads`.
 
@@ -47,6 +47,8 @@
 | Usage-statistics preference, installation ID, daily delivery records | Separate telemetry files in the app config directory | `app/api/telemetry/route.ts` and `lib/telemetry.ts` |
 
 - contract: The app config directory is `$XDG_CONFIG_HOME/bead-me-up-scotty`, or `~/.config/bead-me-up-scotty` when the variable is unset.
+- contract: Registry, settings and board-order mutations use `config.json.lock`, apply only the requested change to the current snapshot, and atomically replace `config.json`. Other instances read the new snapshot on later requests. Contention returns `409 config_busy` rather than overwriting another instance's changes.
+- recovery: If a process was forcibly terminated while saving and `config_busy` persists, stop all Scotty instances using that config directory before removing the empty `config.json.lock` directory. Do not remove the lock while a writer may be active.
 - contract: pi_qr reads only project IDs/paths from this registry; it does not reconstruct IDs or own another registry. Agent message attribution is fixed at acceptance. See [Agent Workspace](agent-workspace.md) for canonical worktree mapping, exact identity and read isolation.
 - contract: Runtime `agentMessaging.autoWake` defaults on with a uniquely persisted revision; invalid/unreadable settings suppress wake. Revision changes never make already-received backlog wakeable. This setting is separate from app config PUT and never wakes workers.
 - contract: Dashboard settings use their own atomic, error-reporting persistence and are not part of general config PUT or runtime wake policy. See [Dashboard](dashboard.md).

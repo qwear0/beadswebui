@@ -80,17 +80,19 @@ App-level routes are `/api/projects` (GET/POST), `/api/projects/{id}` (PATCH/DEL
 - contract: Commands run with the selected repository as `cwd`, `BD_JSON_ENVELOPE=1`, and the supplied `BEADS_ACTOR`. JSON responses are unwrapped; exports are parsed as JSONL issue records.
 - contract: Issue-data CLI operations, including reads, serialize per repository inside the application process because embedded Dolt reads can rewrite database state. This queue does not coordinate unrelated external CLI processes.
 - contract: Concurrent list requests share one in-flight collection read: the default export plus an inclusive `export --all` filtered strictly to gate records. This includes closed dependency targets and gates classified as infrastructure without adding unrelated infrastructure or memories. Exported gates retain their own dependency links for approval readiness. Preserve serialization when adding store methods; do not parallelize same-repository reads as a cosmetic optimization.
-- contract: Missing/invalid real-project stores return errors. Only the explicit Demo project uses the in-memory implementation.
+- contract: Both export commands share a 20-second subprocess budget starting once the collection read reaches the front of the repository queue. A timed-out child is killed before the queue advances; the Dashboard reports the affected project through its partial-error path.
+- contract: Missing/invalid real-project stores return errors. Failed first availability probes do not prevent later requests from checking again. Only the explicit Demo project uses the in-memory implementation.
 
 ### Errors
 
 | HTTP status | Typical code / meaning |
 | --- | --- |
-| 400 | `invalid_input`, configuration problems other than unknown project, or ordinary CLI failures. |
+| 400 | `invalid_input`, an unavailable Beads CLI, or ordinary CLI failures. |
 | 403 | `host_not_allowed`, `cross_origin`, or `read_only` at the proxy boundary. |
 | 404 | `unknown_project` or a CLI/item `not_found` result. |
-| 409 | `schema_migration_required`; includes raw technical `detail` for the UI. |
+| 409 | `config_busy` (retry the config operation) or `schema_migration_required` (with technical `detail`). |
 | 500 | CLI `parse_error` integration drift or an unclassified server exception. |
+| 504 | `bd_export_timeout`; the project's shared export exceeded its budget. |
 
 - contract: Shared failures generally return `{ error, code?, detail? }`; validation failures also include `issues`. Not every endpoint uses every field or the shared mapper. Publish deployment can return HTTP 200 with `deployed: false`; inspect its payload.
 - contract: `ApiError` retains status/code/detail. User-facing recovery should key on stable codes rather than matching CLI prose.

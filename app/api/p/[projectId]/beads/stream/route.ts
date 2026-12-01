@@ -20,44 +20,53 @@ const HEARTBEAT_MS = 25_000;
 export async function GET(req: Request, { params }: Ctx) {
   const { projectId } = await params;
   const encoder = new TextEncoder();
+  let close = () => {};
 
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
       let closed = false;
+      let unsubscribe = () => {};
+      let unregister = () => {};
+      let heartbeat: ReturnType<typeof setInterval> | undefined = undefined;
+      close = () => {
+        if (closed) return;
+        closed = true;
+        req.signal.removeEventListener("abort", close);
+        clearInterval(heartbeat);
+        unsubscribe();
+        unregister();
+        try {
+          controller.close();
+        } catch {
+          /* Cancellation may already have closed the controller. */
+        }
+      };
       const send = (chunk: string) => {
         if (closed) return;
         try {
           controller.enqueue(encoder.encode(chunk));
         } catch {
-          closed = true;
+          close();
         }
       };
 
+      if (req.signal.aborted) {
+        close();
+        return;
+      }
       send(": connected\n\n");
-      const unsub = subscribeBeadsChange(projectId, () =>
+      if (closed) return;
+      unsubscribe = subscribeBeadsChange(projectId, () =>
         send("event: change\ndata: 1\n\n"),
       );
-      const heartbeat = setInterval(() => send(": ping\n\n"), HEARTBEAT_MS);
+      heartbeat = setInterval(() => send(": ping\n\n"), HEARTBEAT_MS);
 
-      let unregister = () => {};
-      const close = () => {
-        if (closed) return;
-        closed = true;
-        clearInterval(heartbeat);
-        unsub();
-        unregister();
-        try {
-          controller.close();
-        } catch {
-          /* already closed */
-        }
-      };
-
-      // Let shutdown close this stream: `next start` drains in-flight requests
-      // before exiting, and this one would otherwise never finish.
+      // Let shutdown close this stream before Next drains in-flight requests.
       unregister = registerSseStream(close);
-
-      req.signal.addEventListener("abort", close);
+      req.signal.addEventListener("abort", close, { once: true });
+    },
+    cancel() {
+      close();
     },
   });
 

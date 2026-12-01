@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { mergeColumnOrder } from "./board-columns";
 import { z } from "zod";
 import { configRoot, PROJECT, readJson } from "./agent-projection";
@@ -124,12 +125,13 @@ function gitUserName(): string | null {
   }
 }
 
+let defaultActor: string | undefined;
 function defaults(): AppConfig {
   // Same order as bd's own actor (`bd --help`, --actor): BEADS_ACTOR, then git
   // user.name, then the OS user. If Scotty stamped writes with the OS name
   // while `bd update --claim` used the git name, bd would refuse to let the UI
   // close beads the user claimed from the CLI.
-  const humanActor = process.env.BEADS_ACTOR || gitUserName() || osUserName();
+  const humanActor = defaultActor ??= process.env.BEADS_ACTOR || gitUserName() || osUserName();
   return {
     humanActor,
     humanAllowlist: [humanActor],
@@ -213,26 +215,52 @@ function sanitizeProjects(input: unknown): ProjectEntry[] {
 
 // ---- load / persist ------------------------------------------------------
 
-let cached: AppConfig | null = null;
+type StoredConfig = Partial<AppConfig> & { repoPath?: string };
 
-/**
- * Persist the config, preserving any unknown keys already on disk (e.g. the
- * legacy `repoPath`/`demo` fields) so older app versions can still read them.
- */
-function persist(cfg: AppConfig): void {
-  cached = cfg;
+function readConfigFile(file: string): StoredConfig {
   try {
-    fs.mkdirSync(configDir(), { recursive: true });
-    let base: Record<string, unknown> = {};
-    try {
-      base = JSON.parse(fs.readFileSync(configFile(), "utf8")) as Record<string, unknown>;
-    } catch {
-      base = {};
+    const parsed: unknown = JSON.parse(fs.readFileSync(file, "utf8"));
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new Error("Scotty config must be a JSON object");
     }
-    const next = { ...base, ...cfg };
-    fs.writeFileSync(configFile(), JSON.stringify(next, null, 2), "utf8");
-  } catch {
-    /* best-effort; config still applies for the session */
+    return parsed as StoredConfig;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return {};
+    throw error;
+  }
+}
+
+/** Apply one operation to the latest config with an exclusive, cross-process lock. */
+function updateConfig<T>(apply: (cfg: AppConfig) => T): T {
+  const file = configFile();
+  const lock = `${file}.lock`;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  try {
+    fs.mkdirSync(lock);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "EEXIST") {
+      throw new ConfigError("Scotty configuration is locked. Retry in a moment.", "config_busy");
+    }
+    throw error;
+  }
+  try {
+    const stored = readConfigFile(file);
+    const cfg = normalizeConfig(stored);
+    const legacy = legacyProjectPath(stored);
+    if (legacy) cfg.projects.push(makeEntry(legacy, new Set()));
+    const result = apply(cfg);
+
+    // Readers see either the old snapshot or the new one. Retain unknown keys.
+    const tmp = `${file}.${randomUUID()}.tmp`;
+    try {
+      fs.writeFileSync(tmp, JSON.stringify({ ...stored, ...cfg }, null, 2), { flag: "wx", mode: 0o600 });
+      fs.renameSync(tmp, file);
+    } finally {
+      fs.rmSync(tmp, { force: true });
+    }
+    return result;
+  } finally {
+    fs.rmdirSync(lock);
   }
 }
 
@@ -279,51 +307,29 @@ export function readDashboardRegistration(requireCanonicalPaths: boolean) {
   return { projects, humanAllowlist };
 }
 
-export function getConfig(): AppConfig {
-  if (cached) return cached;
+function normalizeConfig(stored: StoredConfig): AppConfig {
   const d = defaults();
-
-  let onDisk:
-    | (Partial<AppConfig> & { repoPath?: string; demo?: boolean })
-    | null = null;
-  try {
-    onDisk = JSON.parse(fs.readFileSync(configFile(), "utf8"));
-  } catch {
-    onDisk = null;
-  }
-
-  const merged: AppConfig = {
-    ...actorSettings(onDisk, d),
-    pollIntervalMs:
-      typeof onDisk?.pollIntervalMs === "number" ? onDisk.pollIntervalMs : d.pollIntervalMs,
-    projects: sanitizeProjects(onDisk?.projects),
-    orders:
-      onDisk?.orders && typeof onDisk.orders === "object" && !Array.isArray(onDisk.orders)
-        ? (onDisk.orders as Record<string, Record<string, string[]>>)
-        : {},
-    gamification: typeof onDisk?.gamification === "boolean" ? onDisk.gamification : d.gamification,
-    humanActorChosen: onDisk?.humanActorChosen === true,
+  return {
+    ...actorSettings(stored, d),
+    pollIntervalMs: typeof stored.pollIntervalMs === "number" ? stored.pollIntervalMs : d.pollIntervalMs,
+    projects: sanitizeProjects(stored.projects),
+    orders: stored.orders && typeof stored.orders === "object" && !Array.isArray(stored.orders) ? stored.orders : {},
+    gamification: typeof stored.gamification === "boolean" ? stored.gamification : d.gamification,
+    humanActorChosen: stored.humanActorChosen === true,
   };
+}
 
-  // One-time migration: back-fill the registry from the legacy single repoPath
-  // (or BEADS_REPO / cwd) when no projects array exists yet.
-  let migrated = false;
-  if (!onDisk || onDisk.projects === undefined) {
-    const legacyPath = onDisk?.repoPath || process.env.BEADS_REPO || process.cwd();
-    if (
-      legacyPath &&
-      hasBeads(legacyPath) &&
-      !merged.projects.some((p) => sameDir(p.path, legacyPath))
-    ) {
-      merged.projects.push(makeEntry(legacyPath, new Set(merged.projects.map((p) => p.id))));
-      migrated = true;
-    }
-  }
+// One-time migration of the legacy single project, when no registry exists yet.
+function legacyProjectPath(stored: StoredConfig): string | undefined {
+  if (stored.projects !== undefined) return;
+  const legacy = (typeof stored.repoPath === "string" && stored.repoPath) || process.env.BEADS_REPO || process.cwd();
+  if (hasBeads(legacy)) return legacy;
+}
 
-  cached = merged;
-  // Persist the migrated entry so its id is stable across restarts.
-  if (migrated) persist(merged);
-  return cached;
+export function getConfig(): AppConfig {
+  const stored = readConfigFile(configFile());
+  // Recheck the migration under the same lock as explicit mutations.
+  return legacyProjectPath(stored) ? updateConfig(cfg => cfg) : normalizeConfig(stored);
 }
 
 /**
@@ -342,10 +348,11 @@ export function closeActor(assignee: string | null | undefined): string {
 export function saveConfig(
   patch: Partial<Pick<AppConfig, "humanActor" | "humanAllowlist" | "pollIntervalMs" | "gamification">>,
 ): AppConfig {
-  const next = { ...getConfig(), ...patch };
-  if (patch.humanActor !== undefined) next.humanActorChosen = true;
-  persist(next);
-  return next;
+  return updateConfig(cfg => {
+    Object.assign(cfg, patch);
+    if (patch.humanActor !== undefined) cfg.humanActorChosen = true;
+    return cfg;
+  });
 }
 
 // ---- project registry ----------------------------------------------------
@@ -361,51 +368,44 @@ export function getProject(id: string): ProjectEntry | DemoProject | undefined {
 
 /** Add (or re-touch) a project by folder path. Validates a `.beads` dir exists. */
 export function addProject(inputPath: string): ProjectEntry {
-  const cfg = getConfig();
   const abs = path.resolve(inputPath);
   if (!hasBeads(abs)) {
     throw new ConfigError(`No .beads directory found in ${abs}`, "no_beads");
   }
-  const existing = cfg.projects.find((p) => sameDir(p.path, abs));
-  if (existing) {
-    existing.lastOpened = new Date().toISOString();
-    persist(cfg);
-    return existing;
-  }
-  const entry = makeEntry(abs, new Set(cfg.projects.map((p) => p.id)));
-  cfg.projects.push(entry);
-  persist(cfg);
-  return entry;
+  return updateConfig(cfg => {
+    const existing = cfg.projects.find((p) => sameDir(p.path, abs));
+    if (existing) {
+      existing.lastOpened = new Date().toISOString();
+      return existing;
+    }
+    const entry = makeEntry(abs, new Set(cfg.projects.map((p) => p.id)));
+    cfg.projects.push(entry);
+    return entry;
+  });
 }
 
 export function removeProject(id: string): void {
-  const cfg = getConfig();
-  cfg.projects = cfg.projects.filter((p) => p.id !== id);
-  // Drop any saved board ordering for the removed project so it can't orphan.
-  if (cfg.orders[id]) {
-    const rest = { ...cfg.orders };
-    delete rest[id];
-    cfg.orders = rest;
-  }
-  persist(cfg);
+  updateConfig(cfg => {
+    cfg.projects = cfg.projects.filter((p) => p.id !== id);
+    // Drop any saved board ordering for the removed project so it can't orphan.
+    delete cfg.orders[id];
+  });
 }
 
-export function touchProject(id: string): void {
-  const cfg = getConfig();
-  const p = cfg.projects.find((x) => x.id === id);
-  if (p) {
+export function touchProject(id: string, expectedPath: string): void {
+  updateConfig(cfg => {
+    const p = cfg.projects.find((x) => x.id === id && x.path === expectedPath);
+    if (!p) throw new ConfigError(`Unknown project: ${id}`, "unknown_project");
     p.lastOpened = new Date().toISOString();
-    persist(cfg);
-  }
+  });
 }
 
 export function renameProject(id: string, name: string): ProjectEntry | undefined {
-  const cfg = getConfig();
-  const p = cfg.projects.find((x) => x.id === id);
-  if (!p) return undefined;
-  p.name = name;
-  persist(cfg);
-  return p;
+  return updateConfig(cfg => {
+    const p = cfg.projects.find((x) => x.id === id);
+    if (p) p.name = name;
+    return p;
+  });
 }
 
 // ---- manual board ordering ------------------------------------------------
@@ -421,10 +421,13 @@ export function setColumnOrder(
   columnId: string,
   ids: string[],
 ): Record<string, string[]> {
-  const cfg = getConfig();
-  const proj = { ...(cfg.orders[projectId] ?? {}) };
-  proj[columnId] = mergeColumnOrder(proj[columnId] ?? [], ids);
-  cfg.orders = { ...cfg.orders, [projectId]: proj };
-  persist(cfg);
-  return proj;
+  return updateConfig(cfg => {
+    if (projectId !== DEMO_PROJECT.id && !cfg.projects.some(p => p.id === projectId)) {
+      throw new ConfigError(`Unknown project: ${projectId}`, "unknown_project");
+    }
+    const proj = { ...(cfg.orders[projectId] ?? {}) };
+    proj[columnId] = mergeColumnOrder(proj[columnId] ?? [], ids);
+    cfg.orders = { ...cfg.orders, [projectId]: proj };
+    return proj;
+  });
 }

@@ -17,6 +17,7 @@ import type { BeadsStore, DoctorInfo } from "./store";
 
 const pExecFile = promisify(execFile);
 const BD_BIN = process.env.BD_BIN || "bd";
+const EXPORT_BUDGET_MS = 20_000;
 
 export class BdError extends Error {
   code?: string;
@@ -33,13 +34,19 @@ export class BdError extends Error {
  */
 async function runBdBytes(
   args: string[],
-  opts: { repoPath: string; actor?: string },
+  opts: { repoPath: string; actor?: string; deadline?: number },
 ): Promise<Buffer> {
+  const timeout = opts.deadline === undefined ? undefined : Math.ceil(opts.deadline - performance.now());
+  const exportTimeout = () => new BdError(`bd export exceeded its ${EXPORT_BUDGET_MS / 1000}-second budget`, "bd_export_timeout");
+  if (timeout !== undefined && timeout <= 0) throw exportTimeout();
   try {
     const { stdout } = await pExecFile(BD_BIN, args, {
       cwd: opts.repoPath,
       encoding: "buffer",
       maxBuffer: 32 * 1024 * 1024,
+      // execFile kills the child and settles on close; a Promise.race would
+      // release the per-repo slot while bd could still be using the database.
+      ...(timeout === undefined ? {} : { timeout, killSignal: "SIGKILL" as const }),
       env: {
         ...process.env,
         BD_JSON_ENVELOPE: "1",
@@ -48,7 +55,8 @@ async function runBdBytes(
     });
     return stdout;
   } catch (err: unknown) {
-    const e = err as { stderr?: Buffer; message?: string };
+    const e = err as { stderr?: Buffer; message?: string; killed?: boolean; signal?: string; code?: unknown };
+    if (timeout !== undefined && e.killed && e.signal === "SIGKILL" && e.code === null) throw exportTimeout();
     // bd emits a JSON error object to stderr with a `code` when --json is active.
     const stderr = e.stderr?.toString("utf8").trim() ?? "";
     try {
@@ -139,20 +147,20 @@ function serializeWrite<T>(repoPath: string, fn: () => Promise<T>): Promise<T> {
   return next;
 }
 
-const availabilityCache = new Map<string, boolean>();
+const availabilityProbes = new Map<string, Promise<boolean>>();
 
-export async function isBdAvailable(repoPath: string): Promise<boolean> {
-  const hit = availabilityCache.get(repoPath);
-  if (hit !== undefined) return hit;
-  let ok = false;
-  try {
-    await pExecFile(BD_BIN, ["--version"], { timeout: 5000 });
-    ok = fs.existsSync(path.join(repoPath, ".beads"));
-  } catch {
-    ok = false;
-  }
-  availabilityCache.set(repoPath, ok);
-  return ok;
+export function isBdAvailable(repoPath: string): Promise<boolean> {
+  const pending = availabilityProbes.get(repoPath);
+  if (pending) return pending;
+  const beadsDir = path.join(repoPath, ".beads");
+  if (!fs.existsSync(beadsDir)) return Promise.resolve(false);
+
+  // Share only the active probe. A missing mount or executable can recover.
+  const probe = pExecFile(BD_BIN, ["--version"], { timeout: 5000, killSignal: "SIGKILL" })
+    .then(() => fs.existsSync(beadsDir), () => false)
+    .finally(() => { availabilityProbes.delete(repoPath); });
+  availabilityProbes.set(repoPath, probe);
+  return probe;
 }
 
 // Share the active CLI read by exact registered path, while allowing Dashboard
@@ -161,10 +169,13 @@ const inflightExports = new Map<string, Promise<[Buffer, Buffer]>>();
 async function listByPath(repoPath: string, strict = false): Promise<Bead[]> {
   let read = inflightExports.get(repoPath);
   if (!read) {
-    read = serializeWrite(repoPath, async () => [
-      await runBdBytes(["export", "--json"], { repoPath }),
-      await runBdBytes(["export", "--all", "--json"], { repoPath }),
-    ]);
+    read = serializeWrite(repoPath, async () => {
+      const opts = { repoPath, deadline: performance.now() + EXPORT_BUDGET_MS };
+      return [
+        await runBdBytes(["export", "--json"], opts),
+        await runBdBytes(["export", "--all", "--json"], opts),
+      ];
+    });
     inflightExports.set(repoPath, read);
     const clear = () => { inflightExports.delete(repoPath); };
     void read.then(clear, clear);

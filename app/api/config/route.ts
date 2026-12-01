@@ -13,7 +13,11 @@ const patchSchema = z.object({
 });
 
 export async function GET() {
-  return ok(getConfig());
+  try {
+    return ok(getConfig());
+  } catch (e) {
+    return fail(e);
+  }
 }
 
 export async function PUT(req: Request) {
