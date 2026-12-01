@@ -40,6 +40,23 @@ function startWind(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, onE
       return e;
     });
   };
+  // The canvas stays click-through; listen on the region shared with the cards.
+  const region = canvas.parentElement;
+  const cursor = { x: 0, y: 0, over: false, strength: 0 };
+  const listeners = new AbortController();
+  const options = { signal: listeners.signal, passive: true };
+  const leave = () => { cursor.over = false; };
+  region?.addEventListener("pointermove", event => {
+    if (event.pointerType === "touch") return;
+    const rect = canvas.getBoundingClientRect();
+    cursor.x = event.clientX - rect.left;
+    cursor.y = event.clientY - rect.top;
+    cursor.over = true;
+  }, options);
+  region?.addEventListener("pointerleave", leave, options);
+  region?.addEventListener("pointercancel", leave, options);
+  window.addEventListener("blur", leave, options);
+
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
   let frame = 0, previous = 0, due = 0, time = 0, slowFrames = 0, exitBlend = 0;
@@ -52,8 +69,11 @@ function startWind(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, onE
     previous = now;
     // Keep the 30 Hz cadence even when display refreshes don't divide evenly.
     due = now + FRAME_MS - ((now - due) % FRAME_MS);
-    const dt = Math.min(elapsed, 65) / 1000;
+    const frameSeconds = Math.min(elapsed, 65) / 1000;
+    const dt = frameSeconds * (departing ? 2 : 1);
     time += dt;
+    const cursorRadius = Math.min(160, width / 3, height / 3);
+    cursor.strength = Math.max(0, Math.min(1, cursor.strength + (cursor.over ? 1 : -1) * frameSeconds * 5));
     slowFrames = elapsed > 48 ? slowFrames + 1 : 0;
     if (departing) exitBlend = Math.min(1, exitBlend + dt / 2.5);
     const driftSpeed = Math.max(65, width / 6);
@@ -88,8 +108,21 @@ function startWind(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, onE
       ctx.fillRect(p.x, p.y, size, size);
       // Steer the existing flow right without a burst of speed at the reveal.
       vx += (driftSpeed - vx) * exitBlend;
+      vy *= 1 - exitBlend;
+      if (cursor.strength > 0) {
+        // Use screen-space particle positions so all depth layers orbit the pointer.
+        const dx = (p.x - cursor.x) / cursorRadius, dy = (p.y - cursor.y) / cursorRadius;
+        const influence = 1 - dx * dx - dy * dy;
+        if (influence > 0) {
+          const turn = 1050 * cursor.strength * influence * influence;
+          vx -= dy * turn;
+          vy += dx * turn;
+          // A stationary pointer must not trap the last departing particles.
+          if (departing) vx = Math.max(vx, driftSpeed * exitBlend * 0.6);
+        }
+      }
       p.x += vx * p.speed * dt;
-      p.y += vy * (1 - exitBlend) * p.speed * dt;
+      p.y += vy * p.speed * dt;
       if (departing) {
         if (p.x > width) {
           particles[i] = particles[--count];
@@ -103,7 +136,7 @@ function startWind(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, onE
     }
   };
   frame = requestAnimationFrame(draw);
-  return () => { cancelAnimationFrame(frame); observer.disconnect(); };
+  return () => { cancelAnimationFrame(frame); observer.disconnect(); listeners.abort(); };
 }
 
 export function InsightsWind({ loading }: { loading: boolean }) {
