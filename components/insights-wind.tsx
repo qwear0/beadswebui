@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 const FRAME_MS = 1000 / 30;
 const TAU = Math.PI * 2;
 
-function startWind(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D) {
+function startWind(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, onEmpty: () => void) {
   let width = 0, height = 0, count = 0;
   let particles: { x: number; y: number; speed: number }[] = [];
   const vortex = () => ({
@@ -21,9 +21,9 @@ function startWind(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D) {
     canvas.width = Math.round(width * scale);
     canvas.height = Math.round(height * scale);
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
-    ctx.strokeStyle = getComputedStyle(canvas).color;
+    ctx.fillStyle = getComputedStyle(canvas).color;
     ctx.globalAlpha = 0.58;
-    ctx.lineWidth = 0.85;
+    if (canvas.hasAttribute("data-departing")) return;
     count = Math.min(1200, Math.max(250, Math.round(width * height / 1400)));
     particles = Array.from({ length: count }, () => ({
       x: Math.random() * width, y: Math.random() * height, speed: 0.7 + Math.random() * 0.6,
@@ -36,8 +36,10 @@ function startWind(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D) {
   };
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
-  let frame = 0, previous = 0, due = 0, time = 0, slowFrames = 0;
+  let frame = 0, previous = 0, due = 0, time = 0, slowFrames = 0, exitTime = 0;
   const draw = (now: number) => {
+    const departing = canvas.hasAttribute("data-departing");
+    if (departing && (!count || !width || !height)) { onEmpty(); return; }
     frame = requestAnimationFrame(draw);
     if (!width || !height || now < due) return;
     const elapsed = previous ? now - previous : FRAME_MS;
@@ -47,7 +49,8 @@ function startWind(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D) {
     const dt = Math.min(elapsed, 65) / 1000;
     time += dt;
     slowFrames = elapsed > 48 ? slowFrames + 1 : 0;
-    if (slowFrames >= 10) {
+    if (departing) exitTime = Math.min(1, exitTime + dt);
+    if (!departing && slowFrames >= 10) {
       count = Math.max(Math.round(particles.length / 3), Math.floor(count * 0.8));
       slowFrames = 0;
     }
@@ -74,25 +77,33 @@ function startWind(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D) {
         vx -= dy * turn;
         vy += dx * turn;
       }
-      vx *= p.speed;
-      vy *= p.speed;
-      ctx.moveTo(p.x - vx * 0.065, p.y - vy * 0.065);
-      ctx.lineTo(p.x, p.y);
-      p.x += vx * dt;
-      p.y += vy * dt;
-      if (p.x > width + 10 || p.x < -12) { p.x = -8; p.y = Math.random() * height; }
-      if (p.y < 0) p.y += height;
-      else if (p.y > height) p.y -= height;
+      ctx.rect(Math.round(p.x), Math.round(p.y), 2, 2);
+      // Ease out of the eddies into a rightward gust, keeping individual speeds.
+      if (departing) vx = Math.max(0, vx) + width * 1.6 * exitTime;
+      p.x += vx * p.speed * dt;
+      p.y += vy * (1 - exitTime) * p.speed * dt;
+      if (departing) {
+        if (p.x > width) {
+          particles[i] = particles[--count];
+          i--; // Process the swapped-in particle before advancing.
+        }
+      } else {
+        if (p.x > width + 10 || p.x < -12) { p.x = -8; p.y = Math.random() * height; }
+        if (p.y < 0) p.y += height;
+        else if (p.y > height) p.y -= height;
+      }
     }
-    ctx.stroke();
+    ctx.fill();
   };
   frame = requestAnimationFrame(draw);
   return () => { cancelAnimationFrame(frame); observer.disconnect(); };
 }
 
-export function InsightsWind() {
+export function InsightsWind({ loading }: { loading: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const [running, setRunning] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
+  const mounted = loading || running;
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas) return;
@@ -102,24 +113,28 @@ export function InsightsWind() {
     const pause = () => { clearTimeout(timer); stop?.(); stop = undefined; };
     const sync = () => {
       pause();
-      if (motion.matches || document.hidden) return;
+      if (motion.matches || document.hidden || canvas.hasAttribute("data-departing")) return;
       timer = window.setTimeout(() => {
         const ctx = canvas.getContext("2d");
-        if (ctx) stop = startWind(canvas, ctx);
-        else setUnavailable(true);
+        if (ctx) {
+          stop = startWind(canvas, ctx, () => setRunning(false));
+          setRunning(true);
+        } else setUnavailable(true);
       }, 200);
     };
+    const resync = () => { setRunning(false); sync(); };
     sync();
-    motion.addEventListener("change", sync);
-    document.addEventListener("visibilitychange", sync);
+    motion.addEventListener("change", resync);
+    document.addEventListener("visibilitychange", resync);
     return () => {
       pause();
-      motion.removeEventListener("change", sync);
-      document.removeEventListener("visibilitychange", sync);
+      motion.removeEventListener("change", resync);
+      document.removeEventListener("visibilitychange", resync);
     };
-  }, []);
+  }, [mounted]);
+  if (!mounted) return null;
   return <>
-    <canvas ref={ref} aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full text-[var(--brand)] motion-reduce:hidden" />
-    <div role="status" className={`p-8 text-center text-[13px] text-[var(--text-3)] ${unavailable ? "" : "motion-safe:sr-only"}`}>Loading insights…</div>
+    <canvas ref={ref} aria-hidden="true" data-departing={loading ? undefined : true} className="peer pointer-events-none absolute inset-0 h-full w-full text-[var(--brand)] motion-reduce:hidden" />
+    {loading && <div role="status" className={`absolute inset-x-0 top-5 p-8 text-center text-[13px] text-[var(--text-3)] ${unavailable ? "" : "motion-safe:sr-only"}`}>Loading insights…</div>}
   </>;
 }

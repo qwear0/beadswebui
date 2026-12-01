@@ -61,6 +61,7 @@ function InsightsPage({ days, setDays, data, isLoading, error, attribution }: {
   error?: Error | null;
   attribution?: { split: boolean; setSplit: (split: boolean) => void };
 }) {
+  const waiting = isLoading && !data;
   const range = (
     <div role="group" aria-label="Time range" className="flex shrink-0 overflow-hidden rounded-[8px] border border-border">
       {RANGES.map((r) => (
@@ -91,16 +92,19 @@ function InsightsPage({ days, setDays, data, isLoading, error, attribution }: {
         {range}
       </div> : <DashboardHeader active="/dashboard/insights">{range}</DashboardHeader>}
 
-      <div className="relative min-h-0 flex-1 overflow-y-auto p-5">
-        {isLoading && !data ? (
-          attribution ? <div className="p-8 text-center text-[13px] text-[var(--text-3)]">Loading insights…</div> : <InsightsWind />
-        ) : error ? (
-          <div role="alert" className="p-8 text-center text-[13px] text-destructive">Could not load Insights. {error.message}</div>
-        ) : !data ? (
-          <div className="p-8 text-center text-[13px] text-[var(--text-3)]">No data.</div>
-        ) : (
-          <InsightsMetrics data={data} split={attribution?.split ?? false} />
-        )}
+      <div className="relative isolate min-h-0 flex-1">
+        {!attribution && !error && <InsightsWind key={days} loading={waiting} />}
+        <div className="relative h-full overflow-y-auto p-5 motion-safe:peer-data-departing:animate-in motion-safe:peer-data-departing:fade-in-0 motion-safe:peer-data-departing:duration-300">
+          {waiting ? (
+            attribution && <div className="p-8 text-center text-[13px] text-[var(--text-3)]">Loading insights…</div>
+          ) : error ? (
+            <div role="alert" className="p-8 text-center text-[13px] text-destructive">Could not load Insights. {error.message}</div>
+          ) : !data ? (
+            <div className="p-8 text-center text-[13px] text-[var(--text-3)]">No data.</div>
+          ) : (
+            <InsightsMetrics data={data} split={attribution?.split ?? false} />
+          )}
+        </div>
       </div>
     </div>
   );
