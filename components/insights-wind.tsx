@@ -42,7 +42,7 @@ function startWind(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, onE
   };
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
-  let frame = 0, previous = 0, due = 0, time = 0, slowFrames = 0, exitTime = 0;
+  let frame = 0, previous = 0, due = 0, time = 0, slowFrames = 0, exitBlend = 0;
   const draw = (now: number) => {
     const departing = canvas.hasAttribute("data-departing");
     if (departing && (!count || !width || !height)) { onEmpty(); return; }
@@ -55,7 +55,8 @@ function startWind(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, onE
     const dt = Math.min(elapsed, 65) / 1000;
     time += dt;
     slowFrames = elapsed > 48 ? slowFrames + 1 : 0;
-    if (departing) exitTime = Math.min(1, exitTime + dt);
+    if (departing) exitBlend = Math.min(1, exitBlend + dt / 2.5);
+    const driftSpeed = Math.max(65, width / 6);
     if (!departing && slowFrames >= 10) {
       count = Math.max(Math.round(particles.length / 3), Math.floor(count * 0.8));
       slowFrames = 0;
@@ -85,10 +86,10 @@ function startWind(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, onE
       }
       ctx.globalAlpha = opacity;
       ctx.fillRect(p.x, p.y, size, size);
-      // Ease out of the eddies into a rightward gust, keeping individual speeds.
-      if (departing) vx = Math.max(0, vx) + width * 1.6 * exitTime;
+      // Steer the existing flow right without a burst of speed at the reveal.
+      vx += (driftSpeed - vx) * exitBlend;
       p.x += vx * p.speed * dt;
-      p.y += vy * (1 - exitTime) * p.speed * dt;
+      p.y += vy * (1 - exitBlend) * p.speed * dt;
       if (departing) {
         if (p.x > width) {
           particles[i] = particles[--count];
@@ -140,7 +141,7 @@ export function InsightsWind({ loading }: { loading: boolean }) {
   }, [mounted]);
   if (!mounted) return null;
   return <>
-    <canvas ref={ref} aria-hidden="true" data-departing={loading ? undefined : true} className="peer pointer-events-none absolute inset-0 h-full w-full text-[var(--brand)] motion-reduce:hidden" />
+    <canvas ref={ref} aria-hidden="true" data-departing={loading ? undefined : true} className="peer pointer-events-none absolute inset-0 z-0 h-full w-full text-[var(--brand)] motion-reduce:hidden" />
     {loading && <div role="status" className={`absolute inset-x-0 top-5 p-8 text-center text-[13px] text-[var(--text-3)] ${unavailable ? "" : "motion-safe:sr-only"}`}>Loading insights…</div>}
   </>;
 }

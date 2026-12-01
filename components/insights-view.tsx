@@ -94,7 +94,7 @@ function InsightsPage({ days, setDays, data, isLoading, error, attribution }: {
 
       <div className="relative isolate min-h-0 flex-1">
         {!attribution && !error && <InsightsWind key={days} loading={waiting} />}
-        <div className="relative h-full overflow-y-auto p-5 motion-safe:peer-data-departing:animate-in motion-safe:peer-data-departing:fade-in-0 motion-safe:peer-data-departing:duration-300">
+        <div className="relative z-10 h-full overflow-y-auto p-5 motion-safe:peer-data-departing:[&_[data-insights-card]>*]:animate-[bdFade_300ms_ease-out]">
           {waiting ? (
             attribution && <div className="p-8 text-center text-[13px] text-[var(--text-3)]">Loading insights…</div>
           ) : error ? (
@@ -333,7 +333,7 @@ function TopProjects({ projects }: { projects: DashboardInsightsData["projects"]
 
 function Kpi({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-[12px] border border-border bg-[var(--surface)] p-4">
+    <div data-insights-card className="rounded-[12px] border border-border bg-[var(--surface)] p-4">
       <div className="text-[11px] uppercase tracking-[.03em] text-[var(--text-3)]">{label}</div>
       <div className="mt-1 text-[22px] font-[650] tracking-[-.02em]">{value}</div>
     </div>
@@ -342,7 +342,7 @@ function Kpi({ label, value }: { label: string; value: string }) {
 
 function Panel({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="flex flex-col gap-3 rounded-[13px] border border-border bg-[var(--surface)] p-[16px_18px]">
+    <section data-insights-card className="flex flex-col gap-3 rounded-[13px] border border-border bg-[var(--surface)] p-[16px_18px]">
       <div className="text-[13px] font-semibold">{title}</div>
       {children}
     </section>
