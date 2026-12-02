@@ -58,6 +58,8 @@ The script deploys clean `main` to the existing user `beadswebui.service`, with 
 Never commit files in folders added to `.gitignore`.
 
 ## General Instructions
+- If the user asks a question, answer it instead of starting work or making changes. Do not treat a question as an implementation request.
+- A question mark (`?`) in the user's message is a strong signal that they are asking a question. Answer it first; take action only when the user explicitly requests it.
 Use English for code, comments, and documentation; the final answer must be in Russian.
 
 <!-- BEGIN:nextjs-agent-rules -->
