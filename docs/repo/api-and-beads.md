@@ -42,7 +42,7 @@ The following paths are relative to `/api/p/{projectId}`. This is a route-family
 | `/agents`, `/agents/stream` | GET | Sanitized agent snapshot/policy and separate revision-only SSE. |
 | `/agents/conversations`, `/agents/conversations/{threadId}` | GET | Paged read-only conversation summaries and thread messages/independent receipt facts. |
 | `/doctor` | GET | Project/store diagnostic information. |
-| `/activity`, `/insights`, `/gamification` | GET | Derived activity and dashboard data. |
+| `/activity`, `/insights`, `/gamification` | GET | Derived activity and dashboard data. Activity items carry a machine-readable `kind` alongside the display `action`. |
 | `/order` | GET, PUT | Read manual ordering; reorder supplied IDs while preserving hidden ranks. |
 | `/attachments` | POST, PUT | Multipart image upload; finalize a draft folder to a real issue ID. |
 | `/attachments/{...path}` | GET | Serve a stored attachment. |
@@ -73,7 +73,7 @@ App-level routes are `/api/projects` (GET/POST), `/api/projects/{id}` (PATCH/DEL
 ### Global Dashboard boundary
 
 - contract: `/api/dashboard/insights` (GET, optional `days`, default 30 and clamped to 7–365) returns pooled flow metrics and an activity row per registered real project. A read failure yields `counts: null` for that project and excludes it from aggregates; a registry change during collection returns HTTP 409. This is separate from project-scoped Insights and does not use the capped activity feed.
-- contract: `/api/dashboard/activity` (GET) supports independent `source=messages` and `source=beads` reads, or the merged view without a selector. Responses carry an opaque registration scope; only mail is paged; `/api/dashboard/messages/{messageId}` (GET) reads exact authorized message details. Neither endpoint sends mail or consumes native Delivery.
+- contract: `/api/dashboard/activity` (GET) supports independent `source=messages` and `source=beads` reads, or the merged view without a selector. Responses carry an opaque registration scope and each item has a `kind` for presentation (Beads activity kind or `message`); only mail is paged; `/api/dashboard/messages/{messageId}` (GET) reads exact authorized message details. Neither endpoint sends mail or consumes native Delivery.
 - contract: `/api/dashboard/settings` (GET/PUT) exposes primary model, optional peer model, reasoning effort, and prompt only. `/api/dashboard/summaries` (POST) accepts one to 40 observed event references (`key` and `id`); browser and worker bulk limits are separate. HTTP 202 means durable admission, while 200 can be a cache/result or refusal. `/api/dashboard/worker` is a separate authenticated private executor API. Credentials stay server-side; these app-level operations remain available in viewer mode. Source text is resolved by the app rather than accepted from clients; see [Dashboard](dashboard.md) for state, activation gate, and executor boundaries.
 
 ### CLI boundary

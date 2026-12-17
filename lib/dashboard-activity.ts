@@ -66,7 +66,7 @@ async function beadActivity(config: DashboardRegistration) {
         const rawById = new Map(interactions.map(event => [event.id ?? `${event.issue_id}-${event.created_at}`, event]));
         for (const item of buildActivity(beads, interactions, config.humanAllowlist).sort(compareDashboardEvents).slice(0, 150)) {
           const input = beadSummaryInput(project.name, item, byId.get(item.issueId), rawById);
-          items.push(remember({ id: `${project.id}/${item.id}`, source: "bead", projectId: project.id, projectName: project.name, issueId: item.issueId, actor: item.actor, title: item.title, at: item.at }, input, [project.id]));
+          items.push(remember({ id: `${project.id}/${item.id}`, source: "bead", kind: item.kind, projectId: project.id, projectName: project.name, issueId: item.issueId, actor: item.actor, title: item.title, at: item.at }, input, [project.id]));
         }
         return { items, errors: [] };
       } catch {
@@ -110,7 +110,7 @@ function mailSummary(message: AgentMessage, names: Map<string, string>, agents: 
   };
   return {
     senderName, recipientName, from, to, input,
-    event: remember({ id: message.messageId, source: "message", messageId: message.messageId, threadId: message.threadId,
+    event: remember({ id: message.messageId, source: "message", kind: "message", messageId: message.messageId, threadId: message.threadId,
       projectId: message.senderProjectId, projectName: from === to ? from : `${from} → ${to}`,
       senderName, recipientName, actor: senderName, title: message.body.slice(0, 180), at: message.acceptedAt,
     }, input, [message.senderProjectId, message.recipientProjectId]),

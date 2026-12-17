@@ -1,4 +1,5 @@
 import type { Bead, CreateInput, UpdateInput, DepType } from "./schema";
+import type { ActivityItem } from "./interactions";
 import type { DashboardActivityResponse, DashboardEventRef, DashboardSettings, DashboardSummaryAdmitEntry, DashboardSummaryItemsResponse, DashboardSummaryScope } from "./dashboard-types";
 import type { AgentMessage, AgentTelemetryError } from "./agent-protocol";
 import type { UpdateStatus, UpdateResult, UpdateChannel, UpdateTarget } from "./update-types";
@@ -23,16 +24,7 @@ export interface BeadsResponse {
   meta: Meta;
 }
 
-export interface ActivityItem {
-  id: string;
-  issueId: string;
-  title: string;
-  actor: string;
-  origin: "human" | "agent";
-  action: string;
-  detail?: string;
-  at: string;
-}
+export type { ActivityItem } from "./interactions";
 export interface ActivityResponse {
   items: ActivityItem[];
 }

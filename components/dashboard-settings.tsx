@@ -2,6 +2,7 @@
 import * as React from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api-client";
+import { dashboardEventStyles } from "@/components/dashboard-event-style";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { DEFAULT_DASHBOARD_PEER_MODEL, DEFAULT_DASHBOARD_SETTINGS, defaultDashboardPeerModel, normalizeDashboardSettings, type DashboardSettings } from "@/lib/dashboard-types";
 
@@ -22,6 +23,17 @@ export function DashboardSettingsDialog({ settings, onClose }: { settings: Dashb
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
     <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl">
       <DialogTitle>Settings</DialogTitle>
+      <section className="space-y-2 rounded-lg border border-border p-3">
+        <h2 className="text-sm font-semibold">Цвета рамок в ленте</h2>
+        <ul className="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-2">
+          {Object.entries(dashboardEventStyles).map(([kind, { label, border }]) => (
+            <li key={kind} className="flex items-center gap-2">
+              <span aria-hidden="true" className={`size-4 shrink-0 rounded border-2 ${border}`} />
+              {label}
+            </li>
+          ))}
+        </ul>
+      </section>
       <form className="space-y-4" onSubmit={event => { event.preventDefault(); save.mutate(draft); }}>
         <label className="block space-y-1 text-sm"><span>Основная модель</span><input className={inputClass} value={draft.model} required maxLength={200} pattern="[a-zA-Z0-9_.:/-]+" onChange={event => setDraft({ ...draft, model: event.target.value })} /></label>
         {draft.peerModel === null ? <div className="space-y-2 text-sm"><p className="text-muted-foreground">Резервная модель не задана. Описания будут запрашиваться только по основной модели.</p><button type="button" className="rounded-lg border border-border px-3 py-2" onClick={() => setDraft({ ...draft, peerModel: defaultDashboardPeerModel(draft.model) ?? DEFAULT_DASHBOARD_PEER_MODEL })}>Добавить резервную модель</button></div> : <div className="space-y-2">

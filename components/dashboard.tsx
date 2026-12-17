@@ -9,6 +9,7 @@ import { AgentTopology, topologyGroups } from "@/components/agent-topology";
 import { DashboardHeader, dashboardFeedWidth } from "@/components/dashboard-header";
 import { DashboardSettingsDialog } from "@/components/dashboard-settings";
 import { DashboardEventDetail } from "@/components/dashboard-event-detail";
+import { dashboardEventStyles } from "@/components/dashboard-event-style";
 import { compareDashboardEvents, dashboardSummaryIdentity, isDashboardEventId, type DashboardEvent, type DashboardEventRef, type DashboardSummaryItem } from "@/lib/dashboard-types";
 
 const GROUP_RANK_INTERVAL_MS = 10 * 60 * 1000;
@@ -209,11 +210,13 @@ function DashboardFeed({ activity, now, onSelect }: { activity: ReturnType<typeo
       const canReplay = !description?.uncertain && !!status?.replayable && !(status.state === "not_accepted" && status.reason === "capacity") && ["failed", "obsolete", "not_accepted"].includes(status.state) && (status.retryAt ?? 0) <= now;
       const recheckScope = status?.scope ?? (status?.reason === "route_blocked" ? "route" : status?.reason === "shared_blocked" ? "shared" : undefined);
       const canRecheck = status?.state === "blocked" && (recheckScope === "shared" || (recheckScope === "route" && !!status.route));
+      const { label, border } = dashboardEventStyles[item.kind];
+      const heading = item.source === "message" ? `${item.senderName} → ${item.recipientName}` : item.projectName;
       return <li key={item.id} data-event-key={item.key} data-event-id={item.id}>
-      <button aria-label={summary ? undefined : `${item.source === "message" ? `${item.senderName} → ${item.recipientName}` : item.projectName}: ${item.title}`} onClick={() => onSelect(item)} className="flex w-full items-start gap-3 rounded-xl border border-border bg-background p-3 text-left transition-colors hover:bg-[var(--surface-2)] focus-visible:outline-2 focus-visible:outline-[var(--brand)]">
+      <button aria-label={summary ? undefined : `${heading} · ${label}: ${item.title}`} onClick={() => onSelect(item)} className={`flex w-full items-start gap-3 rounded-xl border-2 ${border} bg-background p-3 text-left transition-colors hover:bg-[var(--surface-2)] focus-visible:outline-2 focus-visible:outline-[var(--brand)]`}>
         <span aria-hidden="true" className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold text-white" style={{ background: avatarColor(item.actor) }}>{initials(item.actor)}</span>
         <span className="min-w-0 flex-1">
-          <span className="mb-1 flex items-start justify-between gap-2"><span className="break-words text-[11px] font-semibold text-[var(--text-2)] [overflow-wrap:anywhere]">{item.source === "message" ? `${item.senderName} → ${item.recipientName}` : item.projectName}</span><time dateTime={item.at} className="shrink-0 text-[10px] text-[var(--text-3)]">{relTime(item.at)}</time></span>
+          <span className="mb-1 flex items-start justify-between gap-2"><span className="break-words text-[11px] font-semibold text-[var(--text-2)] [overflow-wrap:anywhere]">{heading}<span className="font-normal"> · {label}</span></span><time dateTime={item.at} className="shrink-0 text-[10px] text-[var(--text-3)]">{relTime(item.at)}</time></span>
           <span className="block break-words text-[13px] leading-relaxed [overflow-wrap:anywhere]">{summary || item.title}</span>
           {summaryError && <span role="alert" className="mt-1 block text-xs text-destructive">{summaryError}</span>}
           {description?.error && <span role="alert" className="mt-1 block text-xs text-destructive">{description.error}</span>}

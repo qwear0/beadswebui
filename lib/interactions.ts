@@ -29,6 +29,7 @@ export interface ActivityItem {
   title: string;
   actor: string;
   origin: Origin;
+  kind: "created" | "closed" | "commented" | "status" | "priority" | "field";
   /** Verb phrase, e.g. "closed", "claimed · In Progress", "commented". */
   action: string;
   /** Optional secondary text (comment snippet, priority label). */
@@ -134,18 +135,21 @@ function statusAction(v?: string): string {
 
 function mapFieldChange(ev: RawInteraction, title: string, origin: Origin): ActivityItem | null {
   const field = ev.extra?.field;
+  if (!field) return null;
+  let kind: ActivityItem["kind"];
   let action: string;
   let detail: string | undefined;
   if (field === "status") {
+    kind = ev.extra?.new_value === "closed" ? "closed" : "status";
     action = statusAction(ev.extra?.new_value);
   } else if (field === "priority") {
+    kind = "priority";
     const p = Number(ev.extra?.new_value);
     action = `changed priority → P${Number.isFinite(p) ? p : "?"}`;
     if (Number.isFinite(p) && PRIORITY_LABELS[p]) detail = PRIORITY_LABELS[p];
-  } else if (field) {
-    action = `updated ${field}`;
   } else {
-    return null;
+    kind = "field";
+    action = `updated ${field}`;
   }
   return {
     id: ev.id ?? `${ev.issue_id}-${ev.created_at}`,
@@ -153,6 +157,7 @@ function mapFieldChange(ev: RawInteraction, title: string, origin: Origin): Acti
     title,
     actor: ev.actor ?? "unknown",
     origin,
+    kind,
     action,
     detail,
     at: ev.created_at ?? "",
@@ -192,6 +197,7 @@ export function buildActivity(
         title: b.title,
         actor: b.created_by || "unknown",
         origin: originOf(b.created_by, humanAllowlist),
+        kind: "created",
         action: "created",
         at: b.created_at,
       });
@@ -204,6 +210,7 @@ export function buildActivity(
         title: b.title,
         actor: c.author || "unknown",
         origin: originOf(c.author, humanAllowlist),
+        kind: "commented",
         action: "commented",
         detail: c.text?.slice(0, 120),
         at: c.created_at,
@@ -216,6 +223,7 @@ export function buildActivity(
         title: b.title,
         actor: b.assignee || b.created_by || "unknown",
         origin: originOf(b.assignee || b.created_by, humanAllowlist),
+        kind: "closed",
         action: "closed",
         at: b.closed_at,
       });

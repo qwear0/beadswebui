@@ -1,3 +1,5 @@
+import type { ActivityItem } from "./interactions";
+
 export interface DashboardSettings {
   model: string;
   /** Optional on the wire for compatibility with settings written before peer routing. */
@@ -67,8 +69,8 @@ interface EventBase extends DashboardEventRef {
   at: string;
 }
 export type DashboardEvent = EventBase & (
-  | { source: "bead"; issueId: string }
-  | { source: "message"; messageId: string; threadId: string; senderName: string; recipientName: string }
+  | { source: "bead"; kind: ActivityItem["kind"]; issueId: string }
+  | { source: "message"; kind: "message"; messageId: string; threadId: string; senderName: string; recipientName: string }
 );
 /** Compare instants, not ISO spellings: sources may use different offsets/precision. */
 export function compareDashboardEvents(a: { at: string; id: string }, b: { at: string; id: string }): number {
