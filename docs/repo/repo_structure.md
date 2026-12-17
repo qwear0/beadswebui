@@ -11,6 +11,8 @@
 
 ## 2. Read first
 
+- reads-after: Before binding, ingress or network changes read the [Board service boundary](file:///apps/infrastructure/docs/service-networks.md#board), verify both ends and maintain shared topology there.
+
 - reads-after: `AGENTS.md` — operational rules, local-only data, verification, and Git policy.
 - reads-after: `README.md` — installation, user-facing features, configuration, and launch modes.
 - reads-after: `docs/repo/runtime-flow.md` — browser/API/store/CLI flow and runtime boundaries.
