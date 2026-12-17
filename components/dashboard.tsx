@@ -11,6 +11,8 @@ import { DashboardSettingsDialog } from "@/components/dashboard-settings";
 import { DashboardEventDetail } from "@/components/dashboard-event-detail";
 import { compareDashboardEvents, dashboardSummaryIdentity, isDashboardEventId, type DashboardEvent, type DashboardEventRef, type DashboardSummaryItem } from "@/lib/dashboard-types";
 
+const GROUP_RANK_INTERVAL_MS = 10 * 60 * 1000;
+
 export function Dashboard() {
   const agents = useAgents();
   const settings = useDashboardSettings();
@@ -37,6 +39,23 @@ export function Dashboard() {
   const unavailable = !!agents.error || agents.data?.availability === "unavailable";
   const partialPresence = snapshot?.errors.some(error => error.code !== "unlinked_agents" && ["presence", "state", "registry"].includes(error.source));
   const groups = topologyGroups(active, active);
+  const [groupOrder, setGroupOrder] = React.useState({ rankedAt: 0, ranks: new Map<string, number>() });
+  const rankingTime = Math.max(now, receivedAt);
+  const rerank = groups.length > 0 && (groupOrder.rankedAt === 0 ||
+    (!unavailable && !delayed && rankingTime - groupOrder.rankedAt >= GROUP_RANK_INTERVAL_MS));
+  const rank = (key: string) => groupOrder.ranks.get(key) ?? groupOrder.ranks.size;
+  groups.sort((a, b) => {
+    const countDiff = rerank ? b.workers.length + Number(!!b.owner) - (a.workers.length + Number(!!a.owner)) : 0;
+    return countDiff || rank(a.key) - rank(b.key);
+  });
+  // Keep the live groups, not a frozen presence snapshot. New groups go last until the next ranking.
+  if (rerank || groups.some(group => !groupOrder.ranks.has(group.key))) {
+    const ranks = new Map(rerank ? undefined : groupOrder.ranks);
+    for (const { key } of groups) {
+      if (!ranks.has(key)) ranks.set(key, ranks.size);
+    }
+    setGroupOrder({ rankedAt: rerank ? rankingTime : groupOrder.rankedAt, ranks });
+  }
   return <main className="flex h-full min-h-0 flex-col" aria-label="Dashboard">
     <DashboardHeader active="/dashboard" activity={<>
       <span className="text-xs text-muted-foreground" role="status">{activity.beads.isFetching && (activity.beads.data ? "Обновляются события Beads…" : "Загружаются события Beads…")}</span>
