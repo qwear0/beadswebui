@@ -28,7 +28,7 @@ export function DashboardSettingsDialog({ settings, onClose }: { settings: Dashb
         <ul className="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-2">
           {Object.entries(dashboardEventStyles).map(([kind, { label, border }]) => (
             <li key={kind} className="flex items-center gap-2">
-              <span aria-hidden="true" className={`size-4 shrink-0 rounded border-2 ${border}`} />
+              <span aria-hidden="true" className={`size-4 shrink-0 rounded border ${border}`} />
               {label}
             </li>
           ))}
