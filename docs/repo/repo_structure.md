@@ -38,6 +38,7 @@
 - code: `next.config.ts`, `.dockerignore`, and `Dockerfile` — build configuration and opt-in standalone container output; the image retains/copies `scripts/dashboard-queue.py`, invoked by the durable queue.
 - contract: `lib/schema.ts` — Beads and mutation schemas; `lib/api-client.ts` — browser API shapes.
 - contract: `lib/store.ts` — store interface/selection; `lib/bd.ts` — local CLI adapter; `lib/demo-store.ts` — in-memory demo store.
+- contract: `app/api/dashboard/qorun-reminder/route.ts` exposes only the optional due count from `lib/qorun-reminder.ts`, independent of presence and dashboard admission.
 - contract: `lib/agent-protocol.ts` — sanitized browser agent/mail shapes; `lib/agent-projection.ts` reads the external local protocol without importing the Pi runtime.
 
 ## 4. Responsibility boundaries

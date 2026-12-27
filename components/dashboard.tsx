@@ -4,7 +4,7 @@ import { Loader2, Settings } from "lucide-react";
 import type { AgentsResponse } from "@/lib/api-client";
 import { avatarColor, initials, relTime } from "@/lib/beads-view";
 import { useAgents } from "@/hooks/use-agents";
-import { useDashboardActivity, useDashboardSettings, useDashboardSummaries } from "@/hooks/use-dashboard";
+import { useDashboardActivity, useDashboardSettings, useDashboardSummaries, useQorunReminder } from "@/hooks/use-dashboard";
 import { AgentTopology, topologyGroups } from "@/components/agent-topology";
 import { DashboardHeader, dashboardFeedWidth } from "@/components/dashboard-header";
 import { DashboardSettingsDialog } from "@/components/dashboard-settings";
@@ -16,6 +16,7 @@ const GROUP_RANK_INTERVAL_MS = 10 * 60 * 1000;
 
 export function Dashboard() {
   const agents = useAgents();
+  const reminder = useQorunReminder();
   const settings = useDashboardSettings();
   const activity = useDashboardActivity();
   const [settingsOpen, setSettingsOpen] = React.useState(false);
@@ -62,7 +63,10 @@ export function Dashboard() {
       <span className="text-xs text-muted-foreground" role="status">{activity.beads.isFetching && (activity.beads.data ? "Обновляются события Beads…" : "Загружаются события Beads…")}</span>
       <button aria-label="Settings" onClick={() => setSettingsOpen(true)} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-[var(--surface)] text-[var(--text-2)] hover:bg-[var(--surface-2)]"><Settings size={18} /></button>
     </>}>
-      {snapshot && <span className="text-right text-xs text-muted-foreground">{groups.length} {groups.length === 1 ? "group" : "groups"} · {active.length} {unavailable || delayed ? "last observed online" : "online"}</span>}
+      <div className="flex items-center gap-2">
+        {!reminder.error && reminder.data?.due != null && <span aria-label={`qorun-improve: ${reminder.data.due}`} className="rounded-full bg-[var(--surface-2)] px-2 text-xs font-medium tabular-nums">{reminder.data.due}</span>}
+        {snapshot && <span className="text-right text-xs text-muted-foreground">{groups.length} {groups.length === 1 ? "group" : "groups"} · {active.length} {unavailable || delayed ? "last observed online" : "online"}</span>}
+      </div>
     </DashboardHeader>
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
       <section aria-label="Активные агенты" className="bd-scroll min-h-0 flex-1 overflow-y-auto p-4">

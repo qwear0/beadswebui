@@ -48,6 +48,14 @@ export function useDashboardInsights(days: number) {
   });
 }
 
+export function useQorunReminder() {
+  return useQuery({
+    queryKey: ["dashboard", "qorun-reminder"],
+    queryFn: ({ signal }) => api.qorunReminder(signal),
+    refetchInterval: 30_000,
+  });
+}
+
 export function useDashboardSettings() {
   return useQuery({ queryKey: ["dashboard", "settings"], queryFn: api.dashboardSettings, staleTime: 30_000 });
 }

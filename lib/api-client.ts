@@ -147,6 +147,7 @@ function agentPageQuery(options: AgentPageOptions = {}): string {
 
 export const api = {
   dashboardActivity: (source: "messages" | "beads", cursor: string | null, signal: AbortSignal) => request<DashboardActivityResponse>(`/api/dashboard/activity?source=${source}${cursor ? `&cursor=${enc(cursor)}` : ""}`, { cache: "no-store", signal }),
+  qorunReminder: (signal: AbortSignal) => request<{ due: number | null } | null>("/api/dashboard/qorun-reminder", { cache: "no-store", signal }),
   dashboardSettings: () => request<DashboardSettings>("/api/dashboard/settings", { cache: "no-store" }),
   saveDashboardSettings: (settings: DashboardSettings) => request<DashboardSettings>("/api/dashboard/settings", { method: "PUT", body: JSON.stringify(settings) }),
   dashboardSummaryAdmit: (entries: DashboardSummaryAdmitEntry[], replay?: boolean) => {

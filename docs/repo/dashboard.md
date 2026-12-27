@@ -4,6 +4,8 @@
 
 ## 1. Scope and owner
 
+- contract: On Active agents, `components/dashboard.tsx` independently refreshes the optional qorun reminder every 30 seconds through `hooks/use-dashboard.ts`. Only a due count appears, immediately before groups/online, even without presence. No review controls or private database access. `lib/qorun-reminder.ts` reads the external v1 projection; missing or invalid data does not indicate completion.
+
 - owner: The app aggregates registered projects' Beads activity and sanitized runtime message history; the app resolves authoritative source text. The durable SQLite queue owns accepted summary work, not a second issue/source database.
 - contract: Dashboard is independent of selected project and project-view URL filters. Demo and unregistered projects do not contribute Beads activity or Insights.
 - contract: Neuro-gate mediates external model requests. Event text may reach the provider; local state/cache does not make inference offline.
