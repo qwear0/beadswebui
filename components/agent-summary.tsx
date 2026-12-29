@@ -3,7 +3,7 @@
 import { useApp } from "@/components/app-context";
 import { useAgents } from "@/hooks/use-agents";
 import { useAgentFilters } from "@/hooks/use-agent-filters";
-import { agentKey, pipelineCounts } from "@/lib/agent-ui";
+import { agentCardIdentity, agentCardRole, agentKey, pipelineCounts } from "@/lib/agent-ui";
 import type { AgentSnapshot, AgentsResponse } from "@/lib/agent-protocol";
 import type { Bead } from "@/lib/schema";
 
@@ -49,6 +49,12 @@ export function PipelineSummary({ beads, loading = false, error }: { beads: Bead
   </div>;
 }
 
+function agentCaption(agent: AgentSnapshot) {
+  if (!agent.name && agent.role === "worker") return agentCardRole(agent);
+  const { name, sessionTag } = agentCardIdentity(agent);
+  return sessionTag ? `${name} · ${sessionTag}` : name;
+}
+
 export function AgentCrossFilters({ agents, unavailable = false }: { agents: AgentSnapshot[]; unavailable?: boolean }) {
   const { beads, openEpic } = useApp();
   const { filters, setFilters, clearFilters } = useAgentFilters();
@@ -64,7 +70,7 @@ export function AgentCrossFilters({ agents, unavailable = false }: { agents: Age
       }}>
         <option value="">All instances</option>
         {selectedKey === "missing" && <option value="missing">Selected instance unavailable: {filters.agentId}</option>}
-        {agents.map(agent => <option key={agentKey(agent)} value={agentKey(agent)}>{agent.label} · {agent.instanceId} · {agent.liveness}{agent.conflict ? " · conflict" : ""}</option>)}
+        {agents.map(agent => <option key={agentKey(agent)} value={agentKey(agent)}>{agentCaption(agent)} · {agent.instanceId} · {agent.liveness}{agent.conflict ? " · conflict" : ""}</option>)}
       </select>
     </label>
     <label className="flex min-w-0 flex-col gap-1 text-xs">Epic (current project)
@@ -105,6 +111,6 @@ export function BeadAgentLinks({ beadId, onNavigate, onNavigateAgent }: { beadId
         onNavigate();
         setFilters({ agentId: agent.agentId, instanceId: agent.instanceId, issueId: beadId, epicId: null, threadId: null }, "agents");
       }
-    }}>{agent.label} · {agent.liveness} · {agent.workState}{agent.conflict ? " · conflict" : ""}</button>)}</div>
+    }}>{agentCaption(agent)} · {agent.liveness} · {agent.workState}{agent.conflict ? " · conflict" : ""}</button>)}</div>
   </section>;
 }
