@@ -1,6 +1,7 @@
 import type { ActivityItem } from "./interactions";
 
 export interface DashboardSettings {
+  summarizationEnabled: boolean;
   model: string;
   /** Optional on the wire for compatibility with settings written before peer routing. */
   peerModel?: string | null;
@@ -36,6 +37,7 @@ Style examples (use only facts present in each input, never copy their facts):
 «Агент оставил в Neuro-gate отметку: права доступа проверены, модель видна в каталоге; следующий шаг — испытать реальный запрос, не меняя ключи и не перезапуская шлюз.»`;
 
 export const DEFAULT_DASHBOARD_SETTINGS: DashboardSettings & { peerModel: string | null } = {
+  summarizationEnabled: true,
   model: DEFAULT_DASHBOARD_MODEL,
   peerModel: DEFAULT_DASHBOARD_PEER_MODEL,
   reasoningEffort: "xhigh",
@@ -89,7 +91,7 @@ export type DashboardSummaryState = "waiting" | "running" | "retrying" | "blocke
 export type DashboardSummaryReason =
   | "capacity" | "storage_unavailable" | "executor_unavailable" | "source_unavailable"
   | "source_obsolete" | "route_blocked" | "shared_blocked" | "malformed" | "invalid"
-  | "not_found" | "source_retry";
+  | "not_found" | "source_retry" | "summarization_disabled";
 export type DashboardSummaryScope = "shared" | "route";
 
 export interface DashboardSummaryItem {

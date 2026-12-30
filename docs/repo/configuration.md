@@ -34,7 +34,7 @@
 | --- | --- | --- |
 | Project registry, actor/allowlist, polling interval, gamification flag, board order | `config.json` in the app config directory | `lib/config.ts` |
 | Optional qorun reminder | `QORUN_HOME/improve/reminder.json`, default `~/.local/state/qorun/improve/reminder.json` | Read-only count from the cooperating root; no database required |
-| Dashboard model, reasoning effort, and prompt | Separate `dashboard.json` in the app config directory | `lib/dashboard-settings.ts`; [Dashboard](dashboard.md) |
+| Dashboard GPT summarization toggle, models, reasoning effort, and prompt | Separate `dashboard.json` in the app config directory | `lib/dashboard-settings.ts`; [Dashboard](dashboard.md) |
 | Dashboard worker API credential | `SCOTTY_DASHBOARD_WORKER_TOKEN` or restricted `SCOTTY_DASHBOARD_WORKER_TOKEN_FILE`; admission also requires the explicit durable-admission flag | App private worker API; never returned in settings |
 | Legacy Dashboard v2 descriptions | `bead-me-up-scotty/dashboard-summaries` under `XDG_CACHE_HOME` (default `~/.cache`) | `lib/dashboard-summaries.ts`; read-only compatibility cache |
 | Durable Dashboard queue | `bead-me-up-scotty/dashboard-queue.sqlite3` under `XDG_STATE_HOME` (default `~/.local/state`); `BMUS_DASHBOARD_QUEUE_STATE_DIR` overrides the state base | `scripts/dashboard-queue.py`; authoritative accepted-work/status store, private SQLite/WAL |

@@ -78,7 +78,7 @@ export function Dashboard() {
       </section>
       <aside aria-label="Активность всех проектов" className={`flex min-h-0 h-1/2 flex-col border-t border-border bg-[var(--surface)] lg:h-full lg:border-l lg:border-t-0 ${dashboardFeedWidth}`}>
         {settings.error && <p role="alert" className="p-4 text-sm text-destructive">{settings.error.message}</p>}
-        {settings.data && <DashboardFeed key={JSON.stringify([settings.data, activity.scope])} activity={activity} now={now || settings.dataUpdatedAt} onSelect={setSelected} />}
+        {settings.data && <DashboardFeed key={JSON.stringify([settings.data, activity.scope])} summarizationEnabled={settings.data.summarizationEnabled} activity={activity} now={now || settings.dataUpdatedAt} onSelect={setSelected} />}
       </aside>
     </div>
     {settingsOpen && settings.data && <DashboardSettingsDialog settings={settings.data} onClose={() => setSettingsOpen(false)} />}
@@ -87,7 +87,7 @@ export function Dashboard() {
 }
 
 function dashboardSummaryErrorText(item: DashboardSummaryItem | undefined): string | undefined {
-  if (!item || item.reason === "not_found" || item.reason === "source_retry") return;
+  if (!item || item.reason === "not_found" || item.reason === "source_retry" || item.reason === "summarization_disabled") return;
   switch (item.state) {
     case "waiting":
     case "running":
@@ -113,7 +113,7 @@ function dashboardSummaryErrorText(item: DashboardSummaryItem | undefined): stri
   }
 }
 
-function DashboardFeed({ activity, now, onSelect }: { activity: ReturnType<typeof useDashboardActivity>; now: number; onSelect: (event: DashboardEvent) => void }) {
+function DashboardFeed({ activity, now, onSelect, summarizationEnabled }: { activity: ReturnType<typeof useDashboardActivity>; now: number; onSelect: (event: DashboardEvent) => void; summarizationEnabled: boolean }) {
   const { mail, beads, scope, mailPages, beadPage } = activity;
   const root = React.useRef<HTMLDivElement>(null);
   const sentinel = React.useRef<HTMLDivElement>(null);
@@ -135,6 +135,7 @@ function DashboardFeed({ activity, now, onSelect }: { activity: ReturnType<typeo
   const beadSummaries = useDashboardSummaries(nearViewport, beadCards, beads.dataUpdatedAt);
 
   React.useEffect(() => {
+    if (!summarizationEnabled) return;
     const nearby = new Map<string, { ref: DashboardEventRef; priority: "visible" | "prefetch" }>();
     const visible = new Map<string, DashboardEventRef>();
     const publish = () => {
@@ -172,7 +173,7 @@ function DashboardFeed({ activity, now, onSelect }: { activity: ReturnType<typeo
       prefetchObserver.disconnect();
       visibilityObserver.disconnect();
     };
-  }, [signature]);
+  }, [signature, summarizationEnabled]);
 
   // Read enough mail history to cover the displayed time range before presenting
   // older issue activity as though there were no intervening messages.

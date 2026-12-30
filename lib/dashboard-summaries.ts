@@ -307,12 +307,13 @@ export async function dashboardSummaryAction(raw: unknown): Promise<DashboardSum
   }
 
   if (!admissionCandidates.length) return { items: itemsByKey, status: 200 };
-  if (!(await dashboardWorkerAdmissionEnabled())) {
+  if (!settings.summarizationEnabled || !(await dashboardWorkerAdmissionEnabled())) {
+    const reason = settings.summarizationEnabled ? "executor_unavailable" : "summarization_disabled";
     for (const candidate of admissionCandidates) {
       const previous = candidate.previous;
       itemsByKey[candidate.ref.key] = candidate.promote && previous ? previous
-        : previous && previous.state !== "not_accepted" ? { ...previous, reason: "executor_unavailable" }
-        : { state: "not_accepted", reason: "executor_unavailable" };
+        : previous && previous.state !== "not_accepted" ? { ...previous, reason }
+        : { state: "not_accepted", reason };
     }
     return { items: itemsByKey, status: 200 };
   }

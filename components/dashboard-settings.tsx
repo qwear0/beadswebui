@@ -35,13 +35,16 @@ export function DashboardSettingsDialog({ settings, onClose }: { settings: Dashb
         </ul>
       </section>
       <form className="space-y-4" onSubmit={event => { event.preventDefault(); save.mutate(draft); }}>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={draft.summarizationEnabled} onChange={event => setDraft({ ...draft, summarizationEnabled: event.target.checked })} />
+          Генерировать описания событий через GPT
+        </label>
         <label className="block space-y-1 text-sm"><span>Основная модель</span><input className={inputClass} value={draft.model} required maxLength={200} pattern="[a-zA-Z0-9_.:/-]+" onChange={event => setDraft({ ...draft, model: event.target.value })} /></label>
         {draft.peerModel === null ? <div className="space-y-2 text-sm"><p className="text-muted-foreground">Резервная модель не задана. Описания будут запрашиваться только по основной модели.</p><button type="button" className="rounded-lg border border-border px-3 py-2" onClick={() => setDraft({ ...draft, peerModel: defaultDashboardPeerModel(draft.model) ?? DEFAULT_DASHBOARD_PEER_MODEL })}>Добавить резервную модель</button></div> : <div className="space-y-2">
           <label className="block space-y-1 text-sm"><span>Резервная модель</span><input className={inputClass} value={draft.peerModel} required maxLength={200} pattern="[a-zA-Z0-9_.:/-]+" onChange={event => setDraft({ ...draft, peerModel: event.target.value })} /></label>
           <button type="button" className="rounded-lg border border-border px-3 py-2 text-sm" onClick={() => setDraft({ ...draft, peerModel: null })}>Удалить резервную модель</button>
         </div>}
         {!modelsDistinct && <p role="alert" className="text-sm text-destructive">Основная и резервная модели должны различаться.</p>}
-        <p className="text-xs text-muted-foreground">Наличие модели в каталоге не подтверждает права доступа или работу чата; реальные ошибки маршрута будут показаны у события. Для нестандартной модели задайте резервную вручную либо оставьте один маршрут.</p>
         <label className="block space-y-1 text-sm"><span>Уровень рассуждений</span><select className={inputClass} value={draft.reasoningEffort} onChange={event => setDraft({ ...draft, reasoningEffort: event.target.value as DashboardSettings["reasoningEffort"] })}>{["low", "medium", "high", "xhigh"].map(level => <option key={level}>{level}</option>)}</select></label>
         <label className="block space-y-1 text-sm"><span>Промпт</span><textarea className={`${inputClass} min-h-80 resize-y`} value={draft.prompt} required minLength={20} maxLength={16000} onChange={event => setDraft({ ...draft, prompt: event.target.value })} /></label>
         {save.error && <p role="alert" className="text-sm text-destructive">{save.error.message}</p>}

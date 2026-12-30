@@ -1,5 +1,6 @@
 import { ZodError, z } from "zod";
 import { summarySources, DashboardSourceError } from "@/lib/dashboard-activity";
+import { getDashboardSettings } from "@/lib/dashboard-settings";
 import { isDashboardEventId } from "@/lib/dashboard-types";
 import {
   authorizeDashboardWorker,
@@ -170,6 +171,9 @@ export async function POST(request: Request) {
   }
 
   try {
+    if ((input.action === "invite" || input.action === "claim") && !(await getDashboardSettings()).summarizationEnabled) {
+      return Response.json(input.action === "invite" ? { invitations: [] } : { claim: null }, { headers: noStore });
+    }
     if (input.action === "invite") {
       const result: unknown = await callDashboardQueue("invite", {});
       const parsed = z.object({ invitations: z.array(tokenSchema).max(MAX_INVITATIONS).refine(tokens => new Set(tokens).size === tokens.length) }).strict().safeParse(result);
